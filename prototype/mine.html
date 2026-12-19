@@ -26,7 +26,7 @@
     <li>W, A, S, D ou setas: mover o Buscador (movimento contínuo). Bateu na parede, o passo inteiro para — nada de deslizar pela parede.</li>
     <li>Espaço (apertar uma vez): começa a cavar o chão sob os pés, quando estiver sobre uma área escavável — a escavação continua sozinha até terminar, sem segurar a tecla. Apertar o Espaço de novo, ou andar, interrompe o processo (o que já foi cavado fica cavado: recomeçar no mesmo lugar retoma de onde parou). Um trecho comum leva cerca de 4 segundos e consome energia; cavar até a energia zerar deixa você exausto até recuperar o fôlego.</li>
     <li>Ctrl direito (apertar uma vez): golpeia com a picareta. O golpe procura o alvo sozinho: o objeto quebrável mais próximo ao seu alcance (parede quebrável, caixa, barril) leva a pancada — não precisa estar na mira exata nem olhando para ele. Quebrar abre caminho e entrega o conteúdo do contêiner; cada golpe custa energia. O baú NÃO quebra com golpe: ele nem sente.</li>
-    <li>Enter: interagir. O baú é grande: estando perto dele (a até uma célula e meia, de qualquer lado), o Enter o abre, com a mão.</li>
+    <li>Enter: interagir. O baú é grande: estando perto dele (a até uma célula e meia, de qualquer lado), o Enter o abre, com a mão. A porta de saída do mapa 2 é a mesma conversa: ao lado dela, o Enter a abre.</li>
     <li>H: anuncia sua vida e sua energia.</li>
     <li>Botão Reiniciar: recomeça o nível atual.</li>
   </ul>
@@ -41,7 +41,10 @@
     recanto só abre com o Enter. A saída do mapa 2 é uma PORTA,
     visível desde o começo, no fim da sala leste — e, por ser
     conhecida desde o começo, o farol dela toca desde o começo
-    também. Pisar na porta é abri-la: é assim que o mapa termina. Tem até uma área
+    também. Mas porta é porta: ela é sólida e está fechada, então
+    pisar nela não faz nada — você encosta nela como num objeto.
+    Estando ao lado dela, é o Enter que a abre, como o baú: abrir
+    a porta é concluir o mapa. Tem até uma área
     escavável, para a aula do nível 1 não ficar órfã.
   </p>
 
@@ -69,7 +72,7 @@
     <li>Quebra: quando o objeto cede de vez, um estrondo de madeira e pedra desabando — som próprio da quebra, diferente das batidas dos golpes. Quebrou, você sabe pelo estrondo (e pelos destroços voando na tela).</li>
     <li>Moedas: um som de coleta acompanha o anúncio “Você achou N moedas” quando um contêiner quebrado tinha moedas. Contêiner vazio não tem som de coleta nem anúncio: o silêncio é a informação.</li>
     <li>Baú aberto: a trava que solta, a aldrava pesada e um toque de madeira — o som do baú abrindo, junto do anúncio do conteúdo — o baú se abre com o Enter, nunca com a picareta.</li>
-    <li>Porta do mapa 2: a saída do mapa 2 é uma porta, e concluir o mapa é abri-la — trava, o giro da folha e o peso dela assentando, no lugar do bip duplo de conclusão do nível 1 (lá a saída é um buraco cavado, sem porta).</li>
+    <li>Porta do mapa 2: a saída do mapa 2 é uma porta, e concluir o mapa é abri-la com o Enter, estando ao lado dela — trava, o giro da folha e o peso dela assentando, no lugar do bip duplo de conclusão do nível 1 (lá a saída é um buraco cavado, sem porta). Ao entrar no alcance da porta pela primeira vez, o jogo avisa: “Você chegou à porta de saída. Aperte Enter para abrir.”</li>
     <li>Passagens: bip é passagem de verdade — uma BRECHA NO MURO dentro do seu campo de visão: porta na parede, boca de corredor. Só parede faz brecha: caixa ou barril encostado no muro NÃO é passagem (quebrou o barril, acabou a "passagem") — objeto tem o bip próprio dele. O bip nasce NA POSIÇÃO da brecha, como o vento assobiando pela fresta; quando há mais de uma, os bips saem em ordem horária a partir da direção para onde você está olhando. Chão aberto de sala não é passagem e não bipa: é só o longe da parede, e disso você não precisa de aviso. E a varredura espera o leque de brechas ao seu redor se FIRMAR antes de tocar: roçar a parede faz brecha entrar e sair de vista piscando, e piscar não vira bip — só vira bip o que fica.</li>
   </ul>
 

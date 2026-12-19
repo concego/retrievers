@@ -8,7 +8,9 @@
 // NÍVEL 2 (Fatia 2): salas e corredores com os verbos novos — QUEBRAR
 // (Ctrl direito) parede quebrável, caixas e barris (contêineres:
 // quebrou, o conteúdo cai; vazio fica em silêncio) e ABRIR (Enter) o
-// baú, que não quebra. A saída do mapa 2 é visível desde o começo.
+// baú, que não quebra. A saída do mapa 2 é uma PORTA visível desde o
+// começo: célula SÓLIDA enquanto fechada (não se pisa numa porta) —
+// abre com o Enter, como o baú, e abrir a porta conclui o nível.
 // O estado é um objeto simples (plain data) e update() avança um
 // passo fixo, devolvendo os eventos do passo.
 
@@ -47,7 +49,9 @@ export const CONTAINER_HP = 10; // caixa e barril: 1 golpe
 // 'floor'      — chão aberto, pisável, não escavável.
 // 'diggable'   — terra escavável: pisável, e cavar em cima abre um buraco.
 // 'dug'        — buraco já aberto: pisável, não cava de novo.
-// 'exit'       — a saída (enterrada no nível 1; visível no nível 2).
+// 'exit'       — a saída (enterrada no nível 1, onde é um buraco que
+//                se pisa; no nível 2 é uma PORTA: a célula carrega
+//                isDoor e é SÓLIDA enquanto fechada — ver isSolid).
 // 'breakable'  — parede quebrável (nível 2): sólida, tem HP, vira chão.
 // 'crate'      — caixa (nível 2): contêiner quebrável, sólida, tem HP.
 // 'barrel'     — barril (nível 2): contêiner quebrável, sólido, tem HP.
@@ -139,9 +143,11 @@ const LEVEL2 = {
 
 function createCell(col, row) {
   // hp: resistência dos objetos quebráveis; coins: conteúdo dos contêineres.
+  // isDoor: a célula é uma porta fechada (só a saída do nível 2) —
+  // sólida para o movimento e flanco de parede para o scanner.
   const isBorder = col === 0 || row === 0 || col === COLS - 1 || row === ROWS - 1;
-  if (isBorder) return { type: 'wall', hardness: 0, hp: 0, coins: 0, isExit: false };
-  return { type: 'floor', hardness: 0, hp: 0, coins: 0, isExit: false };
+  if (isBorder) return { type: 'wall', hardness: 0, hp: 0, coins: 0, isExit: false, isDoor: false };
+  return { type: 'floor', hardness: 0, hp: 0, coins: 0, isExit: false, isDoor: false };
 }
 
 function createPlayer(spawn, facing) {
@@ -236,6 +242,7 @@ function createLevel2State() {
   const exitCell = grid[LEVEL2.exit.row][LEVEL2.exit.col];
   exitCell.type = 'exit';
   exitCell.isExit = true;
+  exitCell.isDoor = true; // a saída do mapa 2 é uma PORTA (ver isSolid)
 
   return {
     level: 2,
@@ -243,10 +250,13 @@ function createLevel2State() {
     complete: false,
     coins: 0,
     grid,
-    // Saída visível desde o começo: revelada e armada — pisar conclui.
-    // Como nasce REVELADA (conhecida), o farol sonoro dela toca desde
-    // o começo: o farol segue o "revealed", não o "buried" — saída
-    // conhecida tem farol, esteja ela enterrada ou à vista.
+    // Saída visível desde o começo: nasce REVELADA (conhecida), então
+    // o farol sonoro dela toca desde o começo: o farol segue o
+    // "revealed", não o "buried" — saída conhecida tem farol, esteja
+    // ela enterrada ou à vista. Mas pisar NÃO conclui mais: a célula
+    // é uma porta sólida, e quem conclui é o Enter ao lado dela (ver
+    // o bloco de interagir). O campo "armed" segue a regra do nível 1
+    // e aqui fica inerte — ninguém fica em pé em cima de uma porta.
     exit: { col: LEVEL2.exit.col, row: LEVEL2.exit.row, revealed: true, armed: true, buried: false },
     player: createPlayer(LEVEL2.spawn, LEVEL2.facing),
     discoveredObjects: {},
@@ -267,7 +277,9 @@ function cellOf(x, y) {
 
 function isSolid(grid, col, row) {
   const cell = cellAt(grid, col, row);
-  return !cell || SOLID_TYPES.has(cell.type); // fora da grade conta como parede
+  // Fora da grade conta como parede; a PORTA fechada (isDoor) também
+  // é sólida — porta não é chão, não se atravessa nem se pisa nela.
+  return !cell || SOLID_TYPES.has(cell.type) || cell.isDoor;
 }
 
 // O círculo do jogador encosta numa célula de parede?
@@ -491,26 +503,44 @@ export function update(state, input, dt) {
   // fechado — de frente, de lado ou na diagonal — o Enter abre o
   // mais próximo, uma vez só, e o conteúdo é recolhido. Baú aberto
   // ou longe demais: nada acontece (nem som, nem custo).
+  // A PORTA de saída do mapa 2 segue a mesma régua, com o alcance
+  // dos objetos (OBJECT_REACH): estando ao lado dela, o Enter a
+  // abre — e abrir a porta É concluir o nível (o controlador toca o
+  // som da porta sobre o evento 'level-complete'). Porta fora do
+  // alcance: o Enter cai na regra de sempre (o baú, abaixo).
   if (input.interactPressed) {
-    let best = null;
-    let bestDist = Infinity;
-    for (let row = 0; row < ROWS; row++) {
-      for (let col = 0; col < COLS; col++) {
-        const cell = grid[row][col];
-        if (cell.type !== 'chest') continue;
-        const d = Math.hypot(player.x - (col + 0.5) * CELL, player.y - (row + 0.5) * CELL);
-        if (d <= CHEST_REACH && d < bestDist) {
-          bestDist = d;
-          best = { col, row, cell };
-        }
+    const exitCell = cellAt(grid, state.exit.col, state.exit.row);
+    if (exitCell && exitCell.isDoor) {
+      const doorDist = Math.hypot(
+        player.x - (state.exit.col + 0.5) * CELL,
+        player.y - (state.exit.row + 0.5) * CELL
+      );
+      if (doorDist <= OBJECT_REACH) {
+        state.complete = true;
+        events.push({ type: 'level-complete', level: state.level });
       }
     }
-    if (best) {
-      const coins = best.cell.coins;
-      best.cell.type = 'chest-open';
-      best.cell.coins = 0;
-      state.coins += coins;
-      events.push({ type: 'chest-opened', coins, cell: { col: best.col, row: best.row } });
+    if (!state.complete) {
+      let best = null;
+      let bestDist = Infinity;
+      for (let row = 0; row < ROWS; row++) {
+        for (let col = 0; col < COLS; col++) {
+          const cell = grid[row][col];
+          if (cell.type !== 'chest') continue;
+          const d = Math.hypot(player.x - (col + 0.5) * CELL, player.y - (row + 0.5) * CELL);
+          if (d <= CHEST_REACH && d < bestDist) {
+            bestDist = d;
+            best = { col, row, cell };
+          }
+        }
+      }
+      if (best) {
+        const coins = best.cell.coins;
+        best.cell.type = 'chest-open';
+        best.cell.coins = 0;
+        state.coins += coins;
+        events.push({ type: 'chest-opened', coins, cell: { col: best.col, row: best.row } });
+      }
     }
   }
 
@@ -708,9 +738,11 @@ export function update(state, input, dt) {
 // - diagonais: PAREDES a NE e SO com NO e SE livres, ou PAREDES a
 //   NO e SE com NE e SO livres (a fresta na diagonal).
 // FLANCO É SÓ PAREDE (regra final do designer): contam 'wall' — as
-// células estruturais, incluindo o anel da borda do mundo — e a
+// células estruturais, incluindo o anel da borda do mundo —, a
 // 'breakable' ENQUANTO INTEIRA (quebrada, ela vira chão e a brecha
-// some — ou melhor, a brecha passa a ser onde ela estava). Objeto
+// some — ou melhor, a brecha passa a ser onde ela estava) e a PORTA
+// fechada do mapa 2 (isDoor): ela é célula estrutural na linha do
+// muro, não um objeto encostado. Objeto
 // NUNCA é flanco: "se você não entra na passagem usando o objeto,
 // não é passagem — se você quebra o barril, acabou a suposta
 // passagem". A fresta entre um barril e o muro NÃO bipa; caixa e
@@ -728,13 +760,14 @@ export function update(state, input, dt) {
 // centro da célula, onde o bip nasce. Quem decide QUANDO bipar
 // (estabilidade + fôlego entre varreduras) é o controlador.
 // Flanco de passagem: só PAREDE conta — 'wall' (estrutura, incluindo
-// o anel da borda) e 'breakable' enquanto inteira. Fora do mundo
-// conta como parede, como no isSolid. Objeto (caixa, barril, baú)
-// NÃO entra aqui de propósito: ver a regra no comentário do scanner.
+// o anel da borda), 'breakable' enquanto inteira e a porta fechada
+// (isDoor). Fora do mundo conta como parede, como no isSolid. Objeto
+// (caixa, barril, baú) NÃO entra aqui de propósito: ver a regra no
+// comentário do scanner.
 const WALL_FLANK_TYPES = new Set(['wall', 'breakable']);
 function isWallFlank(grid, col, row) {
   const cell = cellAt(grid, col, row);
-  return !cell || WALL_FLANK_TYPES.has(cell.type);
+  return !cell || WALL_FLANK_TYPES.has(cell.type) || cell.isDoor;
 }
 
 export function scanPassagePoints(state) {

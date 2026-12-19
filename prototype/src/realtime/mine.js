@@ -16,6 +16,7 @@ import {
   PLAYER_RADIUS,
   BREAKABLE_HP,
   CONTAINER_HP,
+  OBJECT_REACH,
 } from './mine-sim.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -35,6 +36,9 @@ let level = 1;
 let state = createMineState(level);
 // A primeira quebra do nível 2 rende uma fala do Armando — uma vez só.
 let firstBreakDone = false;
+// O aviso "você chegou à porta" do mapa 2: uma vez por nível, na
+// primeira vez que o jogador entra no alcance do Enter da porta.
+let doorAnnounced = false;
 const input = createInput(window);
 const audio = createAudio();
 
@@ -158,6 +162,7 @@ function loadLevel(next) {
   debris = [];
   chestPops = {};
   firstBreakDone = false;
+  doorAnnounced = false;
   digWasHeld = false;
   swingWasHeld = false;
   interactWasHeld = false;
@@ -589,6 +594,23 @@ function frame(now) {
   checkStatusKey(snapshot);
 
   audio.setListener(state.player);
+
+  // Aviso da PORTA do mapa 2: a porta é sólida e não se abre pisando
+  // — quem abre é o Enter, ao lado dela. Na PRIMEIRA vez que o
+  // jogador entra no alcance do Enter (OBJECT_REACH do centro da
+  // porta), o jogo avisa uma vez por nível; depois disso, quem fala
+  // é o farol e o toque na porta. Informação de interface, anúncio
+  // comum como os outros.
+  if (level === 2 && !doorAnnounced && !state.complete) {
+    const doorDist = Math.hypot(
+      state.player.x - (state.exit.col + 0.5) * CELL,
+      state.player.y - (state.exit.row + 0.5) * CELL
+    );
+    if (doorDist <= OBJECT_REACH) {
+      doorAnnounced = true;
+      announce('Você chegou à porta de saída. Aperte Enter para abrir.');
+    }
+  }
 
   // Farol da saída: enquanto a saída é CONHECIDA (revealed) e o
   // nível não concluiu, um bip curto nasce na posição dela a cada
