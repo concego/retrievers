@@ -8,8 +8,7 @@
 import {
   createMineState,
   update,
-  scanPassages,
-  PASSAGE_DIRS,
+  scanPassagePoints,
   COLS,
   ROWS,
   CELL,
@@ -162,8 +161,13 @@ function loadLevel(next) {
   lastBumpCellKey = null;
   lastBumpAnnounceAt = 0;
   lastPassageCellKey = null;
+  pendingPassageSet = null;
+  pendingPassageCount = 0;
   lastAnnouncedPassageSet = new Set();
+  lastPassageSweepAt = -Infinity;
   passageBeeps = [];
+  passageSweepCount = 0;
+  lastPassageSweep = null;
 }
 
 function handleEvents(events) {
@@ -417,59 +421,95 @@ function render() {
   ctx2d.stroke();
 }
 
-// ---- Scanner de passagens: bips onde há passagem ----
-// Substitui a antiga varredura de navegação (frente/lados do olhar,
-// que bipava quando o personagem só virava). O modelo é o do
-// "vento" de outros jogos: a simulação mede as 8 direções contra a
-// grade real (scanPassages) e devolve as direções onde existe
-// PASSAGEM — geometria pura: já foi ou não foi por ali é
-// indiferente, passagem é passagem. Aqui, a cada mudança de célula,
-// o conjunto de passagens é comparado com o último ANUNCIADO: se
-// mudou, a varredura toca o conjunto INTEIRO; se não mudou,
-// silêncio — atravessar uma sala sem o leque de aberturas mudar
-// não repete a varredura.
-// Os bips de uma varredura saem em ordem HORÁRIA a partir da direção
-// mais próxima do olhar, cada um nascendo a PASSAGE_BEEP_DISTANCE do
-// jogador, na direção dele.
+// ---- Scanner de passagens: bips nas BRECHAS, sem tagarelice ----
+// O modelo é o do "vento assobiando pela fresta": a simulação
+// (scanPassagePoints) devolve as células que são PASSAGEM de
+// verdade — brecha flanqueada por sólidos em lados opostos (porta
+// no muro, boca de corredor, fresta entre parede e obstáculo) —
+// dentro do campo de visão. Chão aberto de sala NÃO é passagem e
+// não bipa: é só o longe da parede, e disso o Buscador não precisa
+// de aviso.
+//
+// QUANDO bipar é a outra metade do desenho (correção do designer:
+// roçando a parede, a varredura antiga bipava quase a cada passo,
+// porque o leque de aberturas piscava a cada célula). Duas travas:
+// - ESTABILIDADE: a cada mudança de célula o conjunto de brechas é
+//   avaliado, mas só vira anúncio quando o MESMO conjunto sai de
+//   DUAS avaliações seguidas. Conjunto que pisca (ABAB ao deslizar
+//   pela parede) nunca se repete em sequência — nunca anuncia.
+//   Configuração nova de verdade (entrar numa sala, chegar a uma
+//   boca de corredor) se repete já na célula seguinte e anuncia
+//   UMA vez.
+// - FÔLEGO: entre uma varredura e outra, pelo menos
+//   PASSAGE_SWEEP_COOLDOWN ms. Varredura adiada pelo fôlego NÃO é
+//   consumida: o conjunto continua pendente e dispara na primeira
+//   avaliação depois do fôlego, se continuar estável e diferente
+//   do anunciado.
+// A varredura é um bip por brecha, NA POSIÇÃO da brecha, em ordem
+// horária (na tela) a partir da direção do olhar.
 const PASSAGE_BEEP_GAP = 110; // ms entre os bips de uma varredura
-const PASSAGE_BEEP_DISTANCE = 3.0; // onde cada bip nasce, ao redor do jogador
+const PASSAGE_SWEEP_COOLDOWN = 800; // ms mínimos entre varreduras
 let lastPassageCellKey = null; // última célula onde o scanner rodou
+let pendingPassageSet = null; // conjunto candidato, à espera de estabilidade
+let pendingPassageCount = 0; // avaliações seguidas com o conjunto candidato
 let lastAnnouncedPassageSet = new Set(); // último conjunto anunciado (varrido)
-let passageBeeps = []; // { at, dir } — bips agendados (performance.now)
+let lastPassageSweepAt = -Infinity; // performance.now da última varredura
+let passageBeeps = []; // { at, x, y } — bips agendados (performance.now)
+// Observáveis da varredura para a suíte headless (ver testHooks no
+// fim do arquivo): quantas varreduras dispararam e o conjunto da
+// última.
+let passageSweepCount = 0;
+let lastPassageSweep = null;
+
+function sameKeySet(a, b) {
+  if (!a || !b || a.size !== b.size) return false;
+  for (const key of a) if (!b.has(key)) return false;
+  return true;
+}
 
 function passageScan() {
   const { player } = state;
   const cellKey = `${Math.floor(player.x / CELL)},${Math.floor(player.y / CELL)}`;
   if (cellKey === lastPassageCellKey) return;
   lastPassageCellKey = cellKey;
-  const passages = scanPassages(state);
-  // O leque de aberturas é o mesmo da última varredura? Então nada
-  // mudou ao redor — silêncio. Mudou? O conjunto atual vira o
-  // anunciado e a varredura toca ele INTEIRO, não só o que é novo.
-  const sameAsAnnounced =
-    passages.length === lastAnnouncedPassageSet.size &&
-    passages.every((dir) => lastAnnouncedPassageSet.has(dir));
-  if (sameAsAnnounced) return;
-  lastAnnouncedPassageSet = new Set(passages);
-  if (!passages.length || state.complete) return;
-  // Direção de partida: a mais próxima do olhar (maior produto
-  // escalar com o vetor de direção). Os índices da simulação crescem
-  // no sentido ANTI-horário (visto na tela), então a distância
-  // horária de `start` até `dir` é (start - dir + 8) % 8.
-  let start = 0;
-  let bestDot = -Infinity;
-  for (let i = 0; i < 8; i++) {
-    const dot = PASSAGE_DIRS[i].x * player.facing.x + PASSAGE_DIRS[i].y * player.facing.y;
-    if (dot > bestDot) {
-      bestDot = dot;
-      start = i;
-    }
+
+  const points = scanPassagePoints(state);
+  const keys = new Set(points.map((p) => `${p.col},${p.row}`));
+
+  // Estabilidade: o candidato precisa se repetir em duas avaliações
+  // seguidas (duas células seguidas enxergando o mesmo leque).
+  if (sameKeySet(keys, pendingPassageSet)) {
+    pendingPassageCount++;
+  } else {
+    pendingPassageSet = keys;
+    pendingPassageCount = 1;
   }
-  const ordered = [...passages].sort(
-    (a, b) => ((start - a + 8) % 8) - ((start - b + 8) % 8)
-  );
+  if (pendingPassageCount < 2) return;
+  if (sameKeySet(keys, lastAnnouncedPassageSet)) return;
+  // Conjunto estável e novo — mas VAZIO (as brechas saíram de vista)
+  // ou com o nível concluído, ele vira o anunciado EM SILÊNCIO:
+  // voltar a enxergar o mesmo leque depois anuncia de novo.
+  if (!keys.size || state.complete) {
+    lastAnnouncedPassageSet = new Set(keys);
+    return;
+  }
   const now = performance.now();
-  passageBeeps = ordered.map((dir, i) => ({ at: now + i * PASSAGE_BEEP_GAP, dir }));
+  if (now - lastPassageSweepAt < PASSAGE_SWEEP_COOLDOWN) return; // adia, sem consumir
+  lastAnnouncedPassageSet = new Set(keys);
+  lastPassageSweepAt = now;
+  // Ordem horária na tela a partir do olhar: com o y para baixo, o
+  // ângulo atan2(dy, dx) CRESCE no sentido horário visto na tela —
+  // ordenar pela diferença angular a partir do ângulo do olhar
+  // varre frente → direita → trás → esquerda.
+  const facingAngle = Math.atan2(player.facing.y, player.facing.x);
+  const relAngle = (p) => {
+    const a = Math.atan2(p.y - player.y, p.x - player.x) - facingAngle;
+    return ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  };
+  const ordered = [...points].sort((a, b) => relAngle(a) - relAngle(b));
+  passageBeeps = ordered.map((p, i) => ({ at: now + i * PASSAGE_BEEP_GAP, x: p.x, y: p.y }));
+  passageSweepCount++;
+  lastPassageSweep = [...keys];
 }
 
 // ---- Laço principal: acumula tempo real, consome em passos fixos ----
@@ -572,22 +612,16 @@ function frame(now) {
   }
 
   // Scanner de passagens: roda quando o jogador muda de célula e
-  // agenda os bips se o conjunto de aberturas mudou; os bips
-  // agendados disparam nos seus horários, cada um nascendo a
-  // PASSAGE_BEEP_DISTANCE do jogador NAQUELA direção (posição
-  // calculada na hora do disparo, acompanhando o jogador).
+  // agenda os bips se o leque de brechas se firmou (ver passageScan);
+  // os bips agendados disparam nos seus horários, cada um nascendo
+  // NA POSIÇÃO da brecha dele (posição guardada no agendamento: a
+  // brecha não se move, então o bip também não).
   passageScan();
   if (state.complete) passageBeeps = [];
   const nowMs = performance.now();
   while (passageBeeps.length && passageBeeps[0].at <= nowMs) {
     const beep = passageBeeps.shift();
-    audio.passageBeep(
-      {
-        x: state.player.x + PASSAGE_DIRS[beep.dir].x * PASSAGE_BEEP_DISTANCE,
-        y: state.player.y + PASSAGE_DIRS[beep.dir].y * PASSAGE_BEEP_DISTANCE,
-      },
-      state.player
-    );
+    audio.passageBeep({ x: beep.x, y: beep.y }, state.player);
   }
 
   updateEffects(delta);
@@ -602,3 +636,15 @@ resetButton.addEventListener('click', async () => {
   if (level === 2) announce('Mapa dois reiniciado.', true);
   else announce('Mina reiniciada. Cave até achar a saída.', true);
 });
+
+// ---- Costura da suíte headless (não é interface de jogo) ----
+// A suíte dirige este controlador com um DOM falso (canvas, janela
+// e relógio sintéticos), joga de verdade pelo teclado simulado e lê
+// estes ganchos para afirmar o comportamento da varredura de
+// passagens: quantas varreduras dispararam e o conjunto da última.
+export const testHooks = {
+  loadLevel,
+  getState: () => state,
+  getSweepCount: () => passageSweepCount,
+  getLastSweep: () => lastPassageSweep,
+};

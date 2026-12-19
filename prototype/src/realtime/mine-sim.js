@@ -690,63 +690,87 @@ export function update(state, input, dt) {
   return events;
 }
 
-// ---- Scanner de passagens: para onde dá para ir daqui? ----
-// Peça de fundação para as dungeons com paredes e obstáculos que vêm
-// depois: em vez de sondar só a frente e os lados do olhar, o scanner
-// mede as OITO direções ao redor do Buscador contra a grade REAL do
-// nível — parede comum, objeto sólido e a borda do mundo bloqueiam
-// do mesmo jeito.
+// ---- Scanner de passagens: onde estão as BRECHAS de verdade? ----
+// Correção do designer: o modelo antigo (raio livre em 8 direções)
+// bipava o chão aberto longe da parede — e chão aberto de sala NÃO
+// é passagem, é só distância da parede; disso o Buscador não precisa
+// de aviso. PASSAGEM é brecha de verdade: uma célula LIVRE FLANQUEADA
+// por PAREDES em lados OPOSTOS — a porta no muro, a boca do corredor.
+// É o "vento assobiando pela fresta" de outros jogos, só que aqui é
+// um bip.
 //
-// CONVENÇÃO DAS DIREÇÕES (índices 0..7): o mundo usa o eixo Y para
-// BAIXO (como na tela: norte é y menor). O índice 0 é o LESTE e os
-// índices crescem no sentido ANTI-HORÁRIO VISTO NA TELA:
-//   0 = L  ( 1,  0)    1 = NE ( √½, -√½)
-//   2 = N  ( 0, -1)    3 = NO (-√½, -√½)
-//   4 = O  (-1,  0)    5 = SO (-√½,  √½)
-//   6 = S  ( 0,  1)    7 = SE ( √½,  √½)
-// (Anti-horário na tela = anti-horário no "mapa-múndi" do mundo,
-// porque o norte fica para cima nos dois.)
-const SQRT1_2 = Math.SQRT1_2;
-export const PASSAGE_DIRS = [
-  { x: 1, y: 0 }, // 0 — leste
-  { x: SQRT1_2, y: -SQRT1_2 }, // 1 — nordeste
-  { x: 0, y: -1 }, // 2 — norte
-  { x: -SQRT1_2, y: -SQRT1_2 }, // 3 — noroeste
-  { x: -1, y: 0 }, // 4 — oeste
-  { x: -SQRT1_2, y: SQRT1_2 }, // 5 — sudoeste
-  { x: 0, y: 1 }, // 6 — sul
-  { x: SQRT1_2, y: SQRT1_2 }, // 7 — sudeste
-];
-// Distância mínima que um raio precisa correr LIVRE para a direção
-// contar como PASSAGEM (menos que isso é beco/parede na cara).
-export const PASSAGE_MIN = 2.5;
-// Passo de amostragem dos raios (unidades de mundo).
-const PASSAGE_STEP = 0.25;
+// Uma célula livre é PONTO DE PASSAGEM quando um destes pares vale:
+// - PAREDES ao NORTE e ao SUL, com LESTE e OESTE livres (brecha em
+//   muro VERTICAL — o muro corre de norte a sul e a travessia é
+//   leste-oeste);
+// - PAREDES a LESTE e a OESTE, com NORTE e SUL livres (brecha em
+//   muro HORIZONTAL);
+// - diagonais: PAREDES a NE e SO com NO e SE livres, ou PAREDES a
+//   NO e SE com NE e SO livres (a fresta na diagonal).
+// FLANCO É SÓ PAREDE (regra final do designer): contam 'wall' — as
+// células estruturais, incluindo o anel da borda do mundo — e a
+// 'breakable' ENQUANTO INTEIRA (quebrada, ela vira chão e a brecha
+// some — ou melhor, a brecha passa a ser onde ela estava). Objeto
+// NUNCA é flanco: "se você não entra na passagem usando o objeto,
+// não é passagem — se você quebra o barril, acabou a suposta
+// passagem". A fresta entre um barril e o muro NÃO bipa; caixa e
+// barril já têm o sistema de bipes próprio deles.
+// As células de TRAVESSIA (o par livre) seguem outra régua: precisam
+// estar livres de TUDO (parede E objeto, teste isSolid negado) e
+// dentro do mundo — fora do mundo é sólido, então nunca conta como
+// travessia: a brecha tem que dar para atravessar de verdade.
+// A célula CANDIDATA também é régua isSolid: chão livre, sem parede
+// e sem objeto. Dentro de uma sala, célula nenhuma é flanqueada por
+// paredes: o scanner devolve vazio, como tem que ser.
+// Função pura: lê o estado, não muda nada. Devolve os pontos dentro
+// do campo de visão (VIEW_RADIUS, distância do jogador ao CENTRO da
+// célula, em unidades de mundo): [{ col, row, x, y }] — x, y são o
+// centro da célula, onde o bip nasce. Quem decide QUANDO bipar
+// (estabilidade + fôlego entre varreduras) é o controlador.
+// Flanco de passagem: só PAREDE conta — 'wall' (estrutura, incluindo
+// o anel da borda) e 'breakable' enquanto inteira. Fora do mundo
+// conta como parede, como no isSolid. Objeto (caixa, barril, baú)
+// NÃO entra aqui de propósito: ver a regra no comentário do scanner.
+const WALL_FLANK_TYPES = new Set(['wall', 'breakable']);
+function isWallFlank(grid, col, row) {
+  const cell = cellAt(grid, col, row);
+  return !cell || WALL_FLANK_TYPES.has(cell.type);
+}
 
-// Varre as 8 direções a partir da posição do jogador e devolve os
-// índices das que são PASSAGEM. É GEOMETRIA PURA — o modelo do
-// "vento" que alguns jogos usam para avisar que tem passagem por
-// perto, só que aqui é um bip: o raio corre pelo menos PASSAGE_MIN
-// antes de bater numa célula sólida ou sair do mundo (sair do mundo
-// conta como bater: isSolid trata fora da grade como parede). O
-// alcance da varredura é o campo de visão (VIEW_RADIUS). Já foi ou
-// não foi por ali é INDIFERENTE: passagem é passagem.
-// Função pura: lê o estado, não muda nada — quem agenda os bips é o
-// controlador, comparando o conjunto com o último anunciado.
-export function scanPassages(state) {
+export function scanPassagePoints(state) {
   const { player, grid } = state;
-  const passages = [];
-  for (let dir = 0; dir < 8; dir++) {
-    const { x: dx, y: dy } = PASSAGE_DIRS[dir];
-    let free = 0;
-    for (let t = PASSAGE_STEP; t <= VIEW_RADIUS + 1e-9; t += PASSAGE_STEP) {
-      const px = player.x + dx * t;
-      const py = player.y + dy * t;
-      const { col, row } = cellOf(px, py);
-      if (isSolid(grid, col, row)) break;
-      free = t;
+  const points = [];
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      if (isSolid(grid, col, row)) continue; // a brecha é uma célula livre
+      const cx = (col + 0.5) * CELL;
+      const cy = (row + 0.5) * CELL;
+      if (Math.hypot(cx - player.x, cy - player.y) > VIEW_RADIUS) continue;
+      // Flancos: só parede (isWallFlank).
+      const fn = isWallFlank(grid, col, row - 1);
+      const fs = isWallFlank(grid, col, row + 1);
+      const fe = isWallFlank(grid, col + 1, row);
+      const fw = isWallFlank(grid, col - 1, row);
+      const fne = isWallFlank(grid, col + 1, row - 1);
+      const fnw = isWallFlank(grid, col - 1, row - 1);
+      const fse = isWallFlank(grid, col + 1, row + 1);
+      const fsw = isWallFlank(grid, col - 1, row + 1);
+      // Travessia: livre de parede E de objeto (isSolid negado).
+      const te = !isSolid(grid, col + 1, row);
+      const tw = !isSolid(grid, col - 1, row);
+      const tn = !isSolid(grid, col, row - 1);
+      const ts = !isSolid(grid, col, row + 1);
+      const tne = !isSolid(grid, col + 1, row - 1);
+      const tnw = !isSolid(grid, col - 1, row - 1);
+      const tse = !isSolid(grid, col + 1, row + 1);
+      const tsw = !isSolid(grid, col - 1, row + 1);
+      const flanked =
+        (fn && fs && te && tw) || // brecha em muro vertical
+        (fe && fw && tn && ts) || // brecha em muro horizontal
+        (fne && fsw && tnw && tse) || // fresta diagonal NE-SO
+        (fnw && fse && tne && tsw); // fresta diagonal NO-SE
+      if (flanked) points.push({ col, row, x: cx, y: cy });
     }
-    if (free >= PASSAGE_MIN) passages.push(dir);
   }
-  return passages;
+  return points;
 }
