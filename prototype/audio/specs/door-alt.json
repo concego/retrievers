@@ -1,0 +1,1 @@
+{"layers":[{"at":0,"gain":0.8,"kind":"knocker","params":{"rattle":0.2,"seed":11,"size":0.7},"type":"sfx"},{"at":0.12,"gain":0.6,"kind":"door","params":{},"type":"sfx"}],"max_loudness":-8,"normalize":-3,"out":"door-alt.wav","sr":44100,"tail":0.05}

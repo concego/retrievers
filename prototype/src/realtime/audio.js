@@ -27,13 +27,14 @@ const FILES = {
   diggableCue: 'diggable-cue.wav', // farfalhar de terra: célula escavável sob os pés
   exitFound: 'exit-found.wav', // bip duplo: saída encontrada
   exitBeacon: 'exit-beacon.wav', // bip curto do farol da saída
+  doorExit: 'door-exit.wav', // a porta do mapa 2 abrindo: trava, giro e peso (Genny: switch + door + knocker)
   collect: 'collect.wav', // moedas recolhidas de um contêiner quebrado
   confirm: 'ui-confirm.wav', // baú aberto com a mão (Enter)
   bumpWood: 'bump-wood.wav', // toque em madeira: caixa e barril (Genny: knock wood)
   bumpMetal: 'bump-metal.wav', // toque em metal: o baú (Genny: knock metal)
   bumpStone: 'bump-stone.wav', // baque de pedra abafado: parede rachada (Genny: hit + lowpass)
   breakCrash: 'break-crash.wav', // a QUEBRA em si: madeira/pedra cedendo de vez (Genny: wood_crack grande)
-  chestOpen: 'chest-open.wav', // o baú abrindo: rangido + baque da tampa (Genny: creak + knock)
+  chestOpen: 'chest-open.wav', // o baú abrindo: trava, aldrava e toque de madeira (Genny: switch + knocker + knock)
   passageBeep: 'passage-beep.wav', // bip curto do scanner de passagens (Genny: blip 620 Hz)
 };
 
@@ -43,6 +44,7 @@ export function createAudio() {
   let ctx = null;
   let buffers = {};
   let ready = false;
+  let loadingPromise = null;
 
   async function loadBuffer(name) {
     for (const base of BASE_PATHS) {
@@ -56,15 +58,26 @@ export function createAudio() {
     return null;
   }
 
-  // Chamado no primeiro gesto do usuário (tecla/clique), como o navegador exige.
-  async function unlock() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-    }
-    if (ctx.state === 'suspended') await ctx.resume();
-    if (!ready) {
+  function ensureContext() {
+    if (ctx) return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    return true;
+  }
+
+  // Pré-carga, separada do desbloqueio: cria o AudioContext e busca +
+  // decodifica TODOS os WAVs já na abertura do jogo. O jogo roda como
+  // app desktop (Tauri), não como página web — não faz sentido o
+  // primeiro gesto pagar a carga inteira. decodeAudioData funciona
+  // com o contexto suspenso, então os buffers ficam prontos antes de
+  // qualquer tecla; o contexto em si continua suspenso até o primeiro
+  // gesto (política do webview, inevitável) — mas aí destrava num
+  // resume() e o primeiro som toca na hora.
+  function preload() {
+    if (loadingPromise) return loadingPromise;
+    if (!ensureContext()) return Promise.resolve();
+    loadingPromise = (async () => {
       const names = Object.keys(FILES);
       const loaded = await Promise.all(names.map(loadBuffer));
       buffers = {};
@@ -77,7 +90,20 @@ export function createAudio() {
       const failed = names.filter((name) => !buffers[name]);
       if (failed.length) console.warn('[audio] buffers que falharam:', failed);
       ready = true;
-    }
+    })();
+    return loadingPromise;
+  }
+
+  // Chamado no primeiro gesto do usuário (tecla/clique), como o
+  // navegador exige. Não carrega mais nada: com o preload() do boot,
+  // aqui é só resume() e os primeiros sons tocam instantaneamente.
+  async function unlock() {
+    if (!ensureContext()) return;
+    // Rede de segurança: se ninguém pré-carregou no boot (a arena
+    // chama unlock() direto), dispara a carga agora — sem esperar
+    // por ela, para o unlock nunca mais bloquear no carregamento.
+    preload();
+    if (ctx.state === 'suspended') await ctx.resume();
   }
 
   function setListener(player) {
@@ -155,6 +181,7 @@ export function createAudio() {
   }
 
   return {
+    preload,
     unlock,
     setListener,
     playUi,
@@ -269,12 +296,21 @@ export function createAudio() {
     collect() {
       play('collect');
     },
-    // Baú aberto com o Enter: som PRÓPRIO do baú — o rangido da
-    // tampa abrindo e o baque dela, gerado no Genny para este
-    // momento (antes era a confirmação genérica da interface).
+    // Baú aberto com o Enter: som PRÓPRIO do baú — a trava que
+    // solta, a aldrava pesada e o toque de madeira da tampa,
+    // gerado no Genny para este momento (antes era a confirmação
+    // genérica da interface; a receita de rangido/creak morreu —
+    // soava a vara de pesca, nas palavras do designer).
     // Toca como som de mundo, direto, sem a camada de UI.
     chestOpened() {
       play('chestOpen');
+    },
+    // A saída do mapa 2 é uma PORTA: pisar nela é abri-la —
+    // trava, o giro da folha e o peso dela assentando, som de
+    // mundo gerado no Genny. (A saída do nível 1 é um buraco
+    // cavado, sem porta: lá quem fecha o nível é o exitFound.)
+    doorExit() {
+      play('doorExit');
     },
     // Bip do scanner de passagens: um blip curto que nasce a 3
     // unidades do jogador, na direção varrida (quem calcula o ponto

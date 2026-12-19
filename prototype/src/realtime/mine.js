@@ -38,6 +38,13 @@ let firstBreakDone = false;
 const input = createInput(window);
 const audio = createAudio();
 
+// Pré-carga do áudio já na abertura: busca e decodifica todos os
+// WAVs agora, para o primeiro gesto não pagar a carga inteira —
+// o jogo é app desktop (Tauri), não página web. O contexto continua
+// suspenso até o gesto (política do webview), mas o unlock vira só
+// um resume() e o primeiro som toca na hora.
+audio.preload();
+
 // Áudio só pode começar após gesto do usuário: destrava na 1ª tecla/clique.
 let audioUnlocked = false;
 async function unlockOnce() {
@@ -225,10 +232,15 @@ function handleEvents(events) {
         announce(`Você abriu o baú e achou ${ev.coins} moedas.`, true);
         break;
       case 'level-complete':
-        audio.exitFound();
         if (ev.level === 2) {
+          // A saída do mapa 2 é uma PORTA: concluir é abri-la —
+          // trava, giro e peso, no lugar do bip duplo. (A saída do
+          // nível 1 é um buraco cavado, sem porta nenhuma: lá o
+          // fechamento continua sendo o exitFound.)
+          audio.doorExit();
           announce('Mapa dois concluído. O tatu aprova — por enquanto.', true);
         } else {
+          audio.exitFound();
           // Fim do nível 1: o anúncio de conclusão sai e o mapa 2 já
           // entra com a fala de abertura do Armando (que o sucede no
           // aria-live, como uma cena que continua).
@@ -319,14 +331,15 @@ function render() {
   // Células por tipo: parede em marrom-acinzentado, chão aberto escuro;
   // terra escavável em marrom-claro terroso com borda mais clara
   // (destaque visual da área que cava); buraco aberto bem escuro;
-  // a saída, depois de revelada, é verde.
+  // a saída do nível 1, depois de revelada, é verde — a do mapa 2 é
+  // uma PORTA de madeira, desenhada como porta logo abaixo.
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
       const cell = state.grid[row][col];
       const px = col * CELL * SCALE;
       const py = row * CELL * SCALE;
       const size = CELL * SCALE;
-      if (cell.type === 'exit') ctx2d.fillStyle = '#2e7d32';
+      if (cell.type === 'exit') ctx2d.fillStyle = level === 2 ? '#7a4a21' : '#2e7d32';
       else if (cell.type === 'wall') ctx2d.fillStyle = '#6e5a44';
       else if (cell.type === 'diggable') ctx2d.fillStyle = '#a67c52';
       else if (cell.type === 'dug') ctx2d.fillStyle = '#17100a';
@@ -341,6 +354,21 @@ function render() {
         ctx2d.strokeStyle = '#c49a6c';
         ctx2d.lineWidth = 2;
         ctx2d.strokeRect(px + 1, py + 1, size - 2, size - 2);
+      } else if (cell.type === 'exit' && level === 2) {
+        // A PORTA do mapa 2: moldura escura em volta do painel de
+        // madeira e a maçaneta dourada — porta se reconhece como
+        // porta, não como bloco colorido. (O farol sonoro da saída
+        // não muda: o bip é o som, a porta é a ficção.)
+        ctx2d.strokeStyle = '#4a2c10';
+        ctx2d.lineWidth = 3;
+        ctx2d.strokeRect(px + 3, py + 3, size - 6, size - 6);
+        ctx2d.strokeStyle = '#5d3a17';
+        ctx2d.lineWidth = 2;
+        ctx2d.strokeRect(px + size * 0.18, py + size * 0.14, size * 0.64, size * 0.32);
+        ctx2d.fillStyle = '#d9a441';
+        ctx2d.beginPath();
+        ctx2d.arc(px + size * 0.74, py + size * 0.52, Math.max(2, size * 0.07), 0, Math.PI * 2);
+        ctx2d.fill();
       } else if (cell.type === 'crate') {
         ctx2d.strokeStyle = '#6e4a1f';
         ctx2d.lineWidth = 3;
