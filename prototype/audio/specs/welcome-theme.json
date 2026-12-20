@@ -1,0 +1,59 @@
+{
+ "out": "welcome-theme.wav",
+ "sr": 22050,
+ "bpm": 120,
+ "beats": 32,
+ "tail": 0.25,
+ "loop": "fold",
+ "layers": [
+  {
+   "type": "seq",
+   "inst": "flute",
+   "step": 1,
+   "steps": "A4:2 F#4:1 A4:1 | C#5:2 B4:1 A4:1 | D5:2 B4:2 | B4:2 G4:1 B4:1 | D5:2 A4:1 F#4:1 | B4:1 D5:1 G5:2 | E5:1 C#5:1 A4:2 | D5:4",
+   "gain": 0.3,
+   "vel": 0.52
+  },
+  {
+   "type": "seq",
+   "inst": "strings",
+   "step": 1,
+   "steps": "[D3,A3,D4,F#4]:4 | [A2,E3,A3,C#4]:4 | [B2,F#3,B3,D4]:4 | [G2,D3,G3,B3]:4 | [D3,A3,D4,F#4]:4 | [G2,D3,G3,B3]:4 | [A2,E3,A3,C#4]:4 | [D3,A3,D4,F#4]:4",
+   "gain": 0.24,
+   "vel": 0.45,
+   "legato": 0.9
+  },
+  {
+   "type": "seq",
+   "inst": "chiptri",
+   "step": 1,
+   "steps": "D2:2 A2:2 | A1:2 E2:2 | B1:2 F#2:2 | G2:2 D3:2 | D2:2 A2:2 | G2:2 D3:2 | A1:2 E2:2 | D2:2 A2:2",
+   "gain": 0.27,
+   "vel": 0.6
+  },
+  {
+   "type": "seq",
+   "inst": "chip",
+   "step": 0.5,
+   "steps": "D4:1 F#4:1 A4:1 D5:1 A4:1 F#4:1 D4:1 F#4:1 | A3:1 C#4:1 E4:1 A4:1 E4:1 C#4:1 A3:1 C#4:1 | B3:1 D4:1 F#4:1 B4:1 F#4:1 D4:1 B3:1 D4:1 | G3:1 B3:1 D4:1 G4:1 D4:1 B3:1 G3:1 B3:1 | D4:1 F#4:1 A4:1 D5:1 A4:1 F#4:1 D4:1 F#4:1 | G3:1 B3:1 D4:1 G4:1 D4:1 B3:1 G3:1 B3:1 | A3:1 C#4:1 E4:1 A4:1 E4:1 C#4:1 A3:1 C#4:1 | D4:1 F#4:1 A4:1 D5:1 A4:1 F#4:1 D4:1 F#4:1",
+   "gain": 0.13,
+   "vel": 0.4,
+   "params": {
+    "width": 0.25
+   }
+  }
+ ],
+ "fx": [
+  {
+   "type": "lowpass",
+   "cutoff": 5200
+  },
+  {
+   "type": "reverb",
+   "mix": 0.13,
+   "size": 0.45
+  }
+ ],
+ "normalize": -3,
+ "max_loudness": -8
+}

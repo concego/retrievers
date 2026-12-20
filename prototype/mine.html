@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Retrievers — Mina de Treinamento</title>
+<title>Os Buscadores — Retrievers</title>
 <style>
   body { font-family: sans-serif; margin: 1.5rem; background: #111; color: #eee; }
   canvas { background: #1b1b1b; border: 1px solid #555; display: block; margin: 1rem 0; }
   button { font-size: 1rem; padding: 0.5rem 1rem; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
   /* O anunciador (aria-live) é canal de voz, não de tela: a tela
      mostra o jogo — ele fica visualmente oculto. */
   .sr-only {
@@ -28,23 +29,121 @@
   }
   #dialogue-text { margin: 0; line-height: 1.45; }
   #dialogue-hint { text-align: right; color: #999; font-size: 0.85rem; margin-top: 0.4rem; }
+  /* ---- Telas (fluxo de uma página, como no jogo antigo) ---- */
+  .screen { max-width: 640px; }
+  .eyebrow { color: #b39b6d; letter-spacing: 0.25em; font-size: 0.8rem; margin: 0 0 0.25rem; }
+  .screen h1 { margin: 0.2rem 0 0.5rem; }
+  .muted { color: #aaa; }
+  /* O menu principal: botões de verdade, um por linha, largos —
+     foco visível e navegação natural por Tab/setas do leitor. */
+  .menu-list { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; max-width: 320px; }
+  .menu-list button { text-align: left; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #ffd54f; outline-offset: 2px; }
+  /* Opções: seções simples (Áudio / Acessibilidade), controles
+     nativos com rótulo — quem lê é o próprio leitor de telas. */
+  .option-section { margin: 1.25rem 0; }
+  .option-section h2 { font-size: 1.1rem; margin: 0 0 0.6rem; color: #ffd54f; }
+  .slider-row, .check-row { display: flex; align-items: center; gap: 0.75rem; margin: 0.5rem 0; max-width: 420px; }
+  .slider-row label { flex: 0 0 190px; }
+  .slider-row input { flex: 1; }
+  .check-row input { width: 1.25rem; height: 1.25rem; }
 </style>
 </head>
 <body>
-  <h1>Retrievers — Mina de Treinamento</h1>
-
-  <canvas id="view" width="640" height="480"
-    aria-label="Vista visual da mina: paredes em marrom-acinzentado, chão aberto escuro, áreas escaváveis em marrom-claro terroso com borda destacada, buracos cavados bem escuros, a saída em verde quando revelada, e o Buscador é o círculo azul. No mapa 2: parede quebrável em pedra clara rachada com um X, caixa em marrom quente com borda, barril em marrom escuro com duas faixas, baú dourado com a linha da tampa, baú aberto em cinza e a saída desenhada como uma porta de madeira com moldura e maçaneta."></canvas>
-
-  <div id="dialogue" hidden>
-    <span id="dialogue-name"></span>
-    <p id="dialogue-text"></p>
-    <div id="dialogue-hint">Enter ▸</div>
+  <!-- TELA INICIAL: o jogo nasce aqui. Menu de botões de verdade;
+       o tema do título (title-theme) toca nesta tela após o
+       primeiro gesto. Carregar nasce DESLIGADO: o save em tempo
+       real é um item posterior da fila de portes — o botão existe
+       e é impossível de ativar, sem fingir um carregamento. -->
+  <div id="screen-title" class="screen">
+    <section aria-labelledby="game-title">
+      <p class="eyebrow">EUCONCEGOJOGAR</p>
+      <h1 id="game-title">Os Buscadores</h1>
+      <p class="muted">Retrievers — um roguelike de escavação e exploração.</p>
+      <nav class="menu-list" aria-label="Menu principal">
+        <button id="menu-new" type="button">Novo jogo</button>
+        <button id="menu-load" type="button" disabled>Carregar</button>
+        <button id="menu-options" type="button">Opções</button>
+        <button id="menu-credits" type="button">Créditos</button>
+        <button id="menu-quit" type="button">Sair</button>
+      </nav>
+    </section>
   </div>
 
-  <p id="announcer" class="sr-only" role="status" aria-live="polite"></p>
+  <!-- OPÇÕES: duas seções — Áudio (os volumes das preferências) e
+       Acessibilidade (os dois interruptores). Mudar aplica NA HORA
+       e persiste pela mesma API do motor. Voltar retorna ao menu. -->
+  <div id="screen-options" class="screen" hidden>
+    <section aria-labelledby="options-title">
+      <h1 id="options-title">Opções</h1>
+      <div class="option-section">
+        <h2>Áudio</h2>
+        <div class="slider-row">
+          <label for="options-music-volume">Volume da música</label>
+          <input id="options-music-volume" type="range" min="0" max="100" step="1">
+        </div>
+        <div class="slider-row">
+          <label for="options-sfx-volume">Volume dos efeitos sonoros</label>
+          <input id="options-sfx-volume" type="range" min="0" max="100" step="1">
+        </div>
+      </div>
+      <div class="option-section">
+        <h2>Acessibilidade</h2>
+        <div class="check-row">
+          <input id="options-sound-cues" type="checkbox">
+          <label for="options-sound-cues">Dicas sonoras de orientação</label>
+        </div>
+        <div class="check-row">
+          <input id="options-screen-reader" type="checkbox">
+          <label for="options-screen-reader">Anúncios para o leitor de telas</label>
+        </div>
+      </div>
+      <button id="options-back" type="button">Voltar</button>
+    </section>
+  </div>
 
-  <button id="reset" type="button">Reiniciar mina</button>
+  <!-- CRÉDITOS: o conteúdo do jogo antigo (equipe, Genny,
+       Arcadelux) e a linha dos temas novos deste jogo. -->
+  <div id="screen-credits" class="screen" hidden>
+    <section aria-labelledby="credits-title">
+      <h1 id="credits-title">Créditos e agradecimentos</h1>
+      <p>Desenvolvido pela equipe Euconcegojogar.</p>
+      <p>Áudio procedural criado com Genny, de Oriol Gómez Sentís.</p>
+      <p>Agradecimentos a Riad Assoum, criador do Arcadelux, por apresentar o Genny em ação.</p>
+      <p>Os temas do título, da guilda e das boas-vindas foram compostos com Genny para este jogo.</p>
+      <button id="credits-back" type="button">Voltar</button>
+    </section>
+  </div>
+
+  <!-- SAIR: sem a ponte do Tauri (ou se ela recusar o fechamento),
+       é esta a tela final — o estado honesto de "pode fechar a
+       janela", como no jogo antigo. -->
+  <div id="screen-exit" class="screen" hidden>
+    <section aria-labelledby="exit-title">
+      <h1 id="exit-title">Sair do jogo</h1>
+      <p>Você pode fechar esta janela para sair.</p>
+      <button id="exit-back" type="button">Voltar</button>
+    </section>
+  </div>
+
+  <!-- O JOGO: a tela em-jogo continua exatamente como era — só o
+       jogo (canvas e caixa de diálogo), sem parede de instruções. -->
+  <div id="screen-game" hidden>
+    <h1>Retrievers — Mina de Treinamento</h1>
+
+    <canvas id="view" width="640" height="480"
+      aria-label="Vista visual da mina: paredes em marrom-acinzentado, chão aberto escuro, áreas escaváveis em marrom-claro terroso com borda destacada, buracos cavados bem escuros, a saída em verde quando revelada, e o Buscador é o círculo azul. No mapa 2: parede quebrável em pedra clara rachada com um X, caixa em marrom quente com borda, barril em marrom escuro com duas faixas, baú dourado com a linha da tampa, baú aberto em cinza e a saída desenhada como uma porta de madeira com moldura e maçaneta."></canvas>
+
+    <div id="dialogue" hidden>
+      <span id="dialogue-name"></span>
+      <p id="dialogue-text"></p>
+      <div id="dialogue-hint">Enter ▸</div>
+    </div>
+
+    <p id="announcer" class="sr-only" role="status" aria-live="polite"></p>
+
+    <button id="reset" type="button">Reiniciar mina</button>
+  </div>
 
   <script type="module" src="src/realtime/mine.js"></script>
 </body>
