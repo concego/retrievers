@@ -54,6 +54,8 @@ export const PLAYER_SPEED_EXHAUSTED = 3; // exausto anda pela metade
 export const PLAYER_RADIUS = 0.35;
 export const PLAYER_STEP_DISTANCE = 1.1; // distância percorrida por passo
 export const WALL_BUMP_COOLDOWN = 0.35; // segundos entre avisos de batida
+export const SCRAPE_DISTANCE = 0.9; // distância DESLIZANDO por arrasto sonoro (o deslize se ouve)
+const CONTACT_EPS = 0.03; // folga que ainda conta como ENCOSTADO (a mesma do 'object-touch')
 
 // Golpe da picareta (Fatia 2; números v1 do documento de design):
 export const SWING_DAMAGE = 10; // dano por golpe que acerta um objeto
@@ -261,6 +263,8 @@ function createPlayer(spawn, facing) {
     exhausted: false,
     facing: { x: facing.x, y: facing.y },
     stepAccum: 0, // distância acumulada rumo ao próximo passo
+    scrapeAccum: 0, // distância acumulada DESLIZANDO rumo ao próximo arrasto
+    sliding: false, // está deslizando neste passo? (contato + avanço tangencial)
     bumpTimer: 0, // tempo restante até poder avisar outra batida
     sinceSpend: REGEN_DELAY, // tempo desde o último gasto de energia
     digging: null, // escavação em andamento ({ col, row }) ou null
@@ -843,6 +847,47 @@ function blockingCell(grid, x, y, radius) {
     }
   }
   return best || { type: 'wall', col: -1, row: -1 };
+}
+
+// O contato MAIS PRÓXIMO do círculo com um sólido, com a geometria
+// do encontro: devolve { type, col, row, nearX, nearY, d, vertex }
+// ou null se nada está dentro do raio dado. nearX/nearY é o ponto
+// da célula mais perto do centro; 'vertex' diz se esse ponto é um
+// CANTO da célula (o centro está fora das faixas das duas faces) —
+// é a distinção entre "encostei numa face" (para seco) e "encostei
+// numa quina" (quina se contorna: ver a deflexão no movimento).
+// Fora da grade conta como parede de tipo 'wall', como no resto.
+function contactInfo(grid, x, y, radius) {
+  const minCol = Math.floor((x - radius) / CELL);
+  const maxCol = Math.floor((x + radius) / CELL);
+  const minRow = Math.floor((y - radius) / CELL);
+  const maxRow = Math.floor((y + radius) / CELL);
+  let best = null;
+  for (let row = minRow; row <= maxRow; row++) {
+    for (let col = minCol; col <= maxCol; col++) {
+      if (!isSolid(grid, col, row)) continue;
+      const left = col * CELL;
+      const right = left + CELL;
+      const top = row * CELL;
+      const bottom = top + CELL;
+      const nearX = Math.max(left, Math.min(x, right));
+      const nearY = Math.max(top, Math.min(y, bottom));
+      const d = Math.hypot(x - nearX, y - nearY);
+      if (d < radius && (!best || d < best.d)) {
+        const cell = cellAt(grid, col, row);
+        best = {
+          type: cell ? cell.type : 'wall',
+          col,
+          row,
+          nearX,
+          nearY,
+          d,
+          vertex: (x < left || x > right) && (y < top || y > bottom),
+        };
+      }
+    }
+  }
+  return best;
 }
 
 // O terreno sob os pés, para o som do passo, em três valores:
@@ -1746,20 +1791,34 @@ export function update(state, input, dt) {
     }
   }
 
-  // --- Movimento contínuo: ANDA ATÉ ENCOSTAR ---
-  // Regra do designer: "bateu na parede, vira e segue" — sem deslize.
-  // Se o destino pretendido faria o círculo cruzar uma célula sólida
-  // (ou sair do mundo), o deslocamento é ENCURTADO ao longo do MESMO
-  // vetor (busca binária na fração livre) até o círculo parar
-  // exatamente TOCANDO o bloqueio: a direção nunca muda, só a
-  // distância — nada de aproveitar o outro eixo para escorregar pela
-  // parede, e nada de atravessar o objeto e errar o golpe depois.
-  // Andar paralelo à parede continua livre: não gera interseção.
+  // --- Movimento contínuo: DESLIZE POR EIXOS ---
+  // O modelo (decisão do designer, 20/12/2026): o Buscador desliza
+  // como a slime — tenta o vetor cheio; barrado, resolve por EIXOS
+  // (X a partir da posição, depois Y a partir do resultado), cada
+  // avanço com a sua fração livre por busca binária, até ENCOSTAR
+  // no bloqueio. Diagonal contra a parede escorrega ao longo dela;
+  // de frente numa face, para seco. E a QUINA arredonda: se nada
+  // avançou e o único contato é um VÉRTICE, o passo é projetado na
+  // tangente do canto e ele contorna a quina em vez de agarrar
+  // nela (a armadilha do canto da investigação: 140/140 cantos
+  // prendiam o vetor único antigo).
+  // CORREÇÃO DE REGISTRO: o "sem deslize" do modelo anterior NUNCA
+  // foi decisão do designer — era um traço da implementação (o
+  // vetor único que encurtava até tocar). Quem anda com duas
+  // teclas anda na diagonal naturalmente; deslizar é o esperado.
+  // O DESLIZE SE OUVE (condição do designer): deslizando — vetor
+  // cheio barrado, avanço real e o corpo ENCOSTADO num sólido — o
+  // corpo ARRASTA na parede ('wall-scrape' por distância deslizada,
+  // nascendo no ponto do contato) e os passos continuam saindo
+  // pelo deslocamento REAL, deslize incluso. A BATIDA ('wall-bump')
+  // só existe quando o passo é barrado POR INTEIRO: deslocamento
+  // zero com comando dado. Batida não mente mais: soou, ele parou.
   // Com uma escavação em andamento, o movimento nem é tentado:
   // deslocamento zero (tentar andar cancela a escavação, acima, e aí
   // o movimento deste passo acontece normalmente).
   if (!player.digging) {
     const len = Math.hypot(input.moveX, input.moveY);
+    player.sliding = false;
     if (len > 0) {
       const nx = input.moveX / len;
       const ny = input.moveY / len;
@@ -1776,50 +1835,117 @@ export function update(state, input, dt) {
         x + PLAYER_RADIUS > state.worldW ||
         y + PLAYER_RADIUS > state.worldH ||
         circleHitsSolid(grid, x, y, PLAYER_RADIUS);
-
-      let frac = 1;
-      if (blockedAt(fullX, fullY)) {
-        // Maior fração do vetor que continua livre: o círculo para
-        // tocando o bloqueio, sem deslizar e sem tunelar.
+      // A maior fração de (dx, dy) que continua livre a partir de
+      // (x, y): 1 se o destino inteiro cabe; senão, a busca binária
+      // para o círculo TOCANDO o bloqueio, sem tunelar.
+      const freeFrac = (x, y, dx, dy) => {
+        if (dx === 0 && dy === 0) return 0;
+        if (!blockedAt(x + dx, y + dy)) return 1;
         let lo = 0;
         let hi = 1;
         for (let i = 0; i < 6; i++) {
           const mid = (lo + hi) / 2;
-          if (blockedAt(player.x + stepX * mid, player.y + stepY * mid)) hi = mid;
+          if (blockedAt(x + dx * mid, y + dy * mid)) hi = mid;
           else lo = mid;
         }
-        frac = lo;
-        if (player.bumpTimer <= 0) {
-          player.bumpTimer = WALL_BUMP_COOLDOWN;
-          // A batida diz EM QUÊ bateu: o tipo da célula que barrou o
-          // passo (e onde ela está) — o controlador escolhe o som do
-          // material e, para objetos, anuncia o nome. Sair do mundo
-          // conta como parede, como sempre.
-          const outOfWorld =
-            fullX - PLAYER_RADIUS < 0 ||
-            fullY - PLAYER_RADIUS < 0 ||
-            fullX + PLAYER_RADIUS > state.worldW ||
-            fullY + PLAYER_RADIUS > state.worldH;
-          const blocked = outOfWorld
-            ? { type: 'wall', col: -1, row: -1 }
-            : blockingCell(grid, fullX, fullY, PLAYER_RADIUS);
-          events.push({ type: 'wall-bump', cellType: blocked.type, col: blocked.col, row: blocked.row });
+        return lo;
+      };
+
+      const startX = player.x;
+      const startY = player.y;
+      let tookFull = false;
+      if (freeFrac(startX, startY, stepX, stepY) >= 1) {
+        player.x = fullX;
+        player.y = fullY;
+        tookFull = true;
+      } else {
+        // Por eixos: X até encostar, depois Y a partir do resultado.
+        const fx = freeFrac(startX, startY, stepX, 0);
+        player.x = startX + stepX * fx;
+        const fy = freeFrac(player.x, startY, 0, stepY);
+        player.y = startY + stepY * fy;
+      }
+      let moved = Math.hypot(player.x - startX, player.y - startY);
+
+      if (moved <= 1e-9) {
+        // Nada avançou: se o contato é uma QUINA (e só ela), o
+        // corpo contorna — o passo vira a sua componente tangente
+        // ao canto e ele desliza ao redor do ponto em vez de
+        // agarrar. Contato de FACE não deflete: face é parada.
+        const contact = contactInfo(grid, player.x, player.y, PLAYER_RADIUS + CONTACT_EPS);
+        if (contact && contact.vertex) {
+          const nvx = player.x - contact.nearX;
+          const nvy = player.y - contact.nearY;
+          const nl = Math.hypot(nvx, nvy);
+          if (nl > 1e-6) {
+            let tx = -nvy / nl;
+            let ty = nvx / nl;
+            let proj = stepX * tx + stepY * ty;
+            if (proj < 0) {
+              tx = -tx;
+              ty = -ty;
+              proj = -proj;
+            }
+            if (proj > 1e-9) {
+              const dx = tx * proj;
+              const dy = ty * proj;
+              const f = freeFrac(player.x, player.y, dx, dy);
+              if (f > 0) {
+                player.x += dx * f;
+                player.y += dy * f;
+                moved = Math.hypot(player.x - startX, player.y - startY);
+              }
+            }
+          }
         }
       }
 
-      const destX = player.x + stepX * frac;
-      const destY = player.y + stepY * frac;
-      const moved = Math.hypot(destX - player.x, destY - player.y);
       if (moved > 1e-9) {
-        player.x = destX;
-        player.y = destY;
-        // Passos do jogador: um a cada PLAYER_STEP_DISTANCE percorrida,
+        // Passos do jogador: um a cada PLAYER_STEP_DISTANCE
+        // percorrida — pelo DESLOCAMENTO REAL, deslize incluso —,
         // com o terreno sob os pés (terra soa diferente de pedra).
         player.stepAccum += moved;
         while (player.stepAccum >= PLAYER_STEP_DISTANCE) {
           player.stepAccum -= PLAYER_STEP_DISTANCE;
           events.push({ type: 'player-step', terrain: terrainAt(grid, player.x, player.y) });
         }
+        // O deslize: vetor cheio barrado, avanço real e o corpo
+        // ENCOSTADO num sólido — o arrasto soa no ponto do contato,
+        // um a cada SCRAPE_DISTANCE deslizada.
+        if (!tookFull) {
+          const contact = contactInfo(grid, player.x, player.y, PLAYER_RADIUS + CONTACT_EPS);
+          if (contact) {
+            player.sliding = true;
+            player.scrapeAccum += moved;
+            while (player.scrapeAccum >= SCRAPE_DISTANCE) {
+              player.scrapeAccum -= SCRAPE_DISTANCE;
+              events.push({
+                type: 'wall-scrape',
+                cellType: contact.type,
+                col: contact.col,
+                row: contact.row,
+                x: contact.nearX,
+                y: contact.nearY,
+              });
+            }
+          }
+        }
+      } else if (player.bumpTimer <= 0) {
+        // Parado POR INTEIRO com comando dado: a batida — e só ela.
+        // A batida diz EM QUÊ bateu: o tipo da célula que barrou o
+        // passo (e onde ela está) — o controlador escolhe o som do
+        // material e, para objetos, anuncia o nome. Sair do mundo
+        // conta como parede, como sempre.
+        player.bumpTimer = WALL_BUMP_COOLDOWN;
+        const outOfWorld =
+          fullX - PLAYER_RADIUS < 0 ||
+          fullY - PLAYER_RADIUS < 0 ||
+          fullX + PLAYER_RADIUS > state.worldW ||
+          fullY + PLAYER_RADIUS > state.worldH;
+        const blocked = outOfWorld
+          ? { type: 'wall', col: -1, row: -1 }
+          : blockingCell(grid, fullX, fullY, PLAYER_RADIUS);
+        events.push({ type: 'wall-bump', cellType: blocked.type, col: blocked.col, row: blocked.row });
       }
     }
   }
