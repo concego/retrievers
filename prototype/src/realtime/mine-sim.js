@@ -83,6 +83,7 @@ export const SLIME_PAUSE_TIME = 0.7; // segundos parado antes de avançar
 export const SLIME_MOVE_TIME = 0.6; // segundos avançando (o "pulo")
 export const SLIME_STEP_DISTANCE = 0.9; // distância percorrida por passo sonoro
 export const SLIME_SIGHT_RANGE = 9; // distância em que o guardião acorda (a da arena)
+export const SLIME_POST_ARRIVE = 0.15; // a esta distância do posto, ele encosta e dorme
 export const CONTACT_DAMAGE = 12; // dano de contato (números v1)
 export const CONTACT_COOLDOWN = 0.8; // segundos entre danos de contato
 
@@ -309,7 +310,7 @@ function systemsBase(cols, rows) {
     // nos mapas sem combate; a chave da porta no bolso do Buscador;
     // e a morte em combate (só o combate zera a vida — ver
     // hurtPlayerCombat). Nos mapas 1–3 os três nascem inertes.
-    enemy: null, // { x, y, hp, alive, awake, phase, phaseTimer, contactTimer, stepAccum, traits, frozen }
+    enemy: null, // { x, y, hp, alive, awake, killMode, postX, postY, phase, phaseTimer, contactTimer, stepAccum, traits, frozen }
     hasKey: false,
     dead: false,
     // Rochas escaváveis dentro do campo de visão NESTE passo:
@@ -709,6 +710,15 @@ function createLevel4State() {
       phaseTimer: SLIME_PAUSE_TIME,
       contactTimer: 0,
       stepAccum: 0,
+      // O POSTO e o MODO KILL (o comportamento da guardiã,
+      // especificação do designer — ver updateEnemy): o posto é a
+      // célula onde ele nasce, a que ele guarda — perdido o
+      // Buscador de vista, é para cá que ele volta e dorme de
+      // novo. O modo kill nasce desligado: liga quando o Buscador
+      // pega a chave do baú (ver o bloco do baú em update).
+      postX: slimePos.x,
+      postY: slimePos.y,
+      killMode: false,
       // As CARACTERÍSTICAS da criatura (o princípio do designer):
       // o guardião NÃO é nativo do gelo — em chão congelado ele
       // congela no lugar (enemyFrozenByGround). Um inimigo nativo
@@ -1394,17 +1404,42 @@ export function minigameDig(state) {
 
 // ---- O guardião: o slime grande, porte da arena ----
 // O ciclo é o da arena validada (sim.js): PAUSA (parado) → AVANÇO
-// (se aproxima do Buscador por SLIME_MOVE_TIME) → pausa de novo.
-// Duas diferenças de integração, nenhuma de comportamento:
-// - o guardião DORME até o Buscador entrar no alcance da vista
-//   dele (SLIME_SIGHT_RANGE): ele guarda a sala do fundo, não o
-//   mapa inteiro — longe dele, o ciclo nem roda; a primeira
-//   entrada no alcance é o DESPERTAR ('enemy-woke', uma vez só),
-//   e é ela que levanta a música da luta no controlador;
-// - o corpo dele é um círculo no mundo da mina: o avanço respeita
-//   a colisão das células sólidas (anda-até-encostar, com a saída
-//   por um eixo só quando o vetor cheio bate — o slime espreme
-//   pela boca da sala, mas não atravessa parede).
+// (se aproxima do alvo por SLIME_MOVE_TIME) → pausa de novo.
+// O papel dele é GUARDAR A ÁREA (o comportamento da guardiã,
+// especificação do designer, 20/12/2026): é brincadeira de pega
+// em volta do baú, em quatro estados:
+// - DORMINDO no POSTO (a célula ao lado do baú, onde ele nasce)
+//   até o Buscador entrar no alcance da vista dele
+//   (SLIME_SIGHT_RANGE) — longe dele, o ciclo nem roda;
+// - PERSEGUINDO: acordado e com o Buscador à vista, o alvo do
+//   ciclo é o Buscador. A entrada no alcance é o DESPERTAR
+//   ('enemy-woke'), que levanta a música da luta no controlador;
+// - VOLTANDO: acordado, sem o Buscador à vista e sem a chave
+//   tomada, o alvo do ciclo vira o POSTO — ele volta pulando
+//   para a célula ao lado do baú; encostando nela
+//   (SLIME_POST_ARRIVE), DORME DE NOVO ('enemy-slept': a música
+//   da luta desce no controlador) e o despertar REARMA — uma
+//   nova aproximação acorda de novo, 'enemy-woke' de novo, e o
+//   tema do boss vai e volta com o ciclo;
+// - MODO KILL: o Buscador PEGOU A CHAVE do baú — aí não tem
+//   perdão: sem limite de vista, sem volta ao posto, sem dormir
+//   de novo. Ele persegue o Buscador onde ele estiver até o
+//   nível acabar (a conclusão ou a queda de um dos dois). Pegar
+//   a chave com ele dormindo (na surdina) acorda direto no modo
+//   kill — ver o bloco do baú em update().
+// A lentidão é de propósito (ele é "meio lento", nas palavras do
+// designer): os números do ciclo NÃO mudam — fugir dele é
+// atraí-lo para longe do posto e voltar correndo antes que ele
+// retome a guarda, a corrida que o desenho pede.
+// O corpo dele é um círculo no mundo da mina: o avanço respeita
+// a colisão das células sólidas (vetor cheio → um eixo → o
+// outro) e contorna QUINA por DEFLEXÃO, como o Buscador:
+// deslocamento zero com contato só por VÉRTICE projeta o passo
+// na tangente do canto (contactInfo) — sem isso ele agarra nas
+// quinas que a investigação provou (a do baú, a da boca leste
+// da sala, a da rocha (6,3)). Face continua parando ele seco, e
+// o rastejo assintótico ao longo da parede segue sendo o jeito
+// dele de insistir: é o personagem, não um bug.
 // O passo sonoro sai por distância percorrida (SLIME_STEP_DISTANCE),
 // como na arena — 'enemy-step' carrega a posição para o som nascer
 // onde o guardião está (ouvinte relativo ao MAPA, como tudo aqui).
@@ -1427,49 +1462,130 @@ function updateEnemy(state, events, dt) {
   if (enemy.contactTimer > 0) enemy.contactTimer -= dt;
 
   const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-  if (dist <= SLIME_SIGHT_RANGE) {
-    // O DESPERTAR: a primeira entrada no alcance da vista levanta
-    // a bandeira e sai em evento UMA vez ('enemy-woke') — é ele
-    // que o controlador usa para trocar a música para o tema da
-    // LUTA (a boss fight do designer). Acordou, ficou acordado:
-    // sair do alcance pausa o ciclo, mas não "desacorda" o
-    // guardião — a luta só acaba quando um dos dois cai.
-    if (!enemy.awake) {
-      enemy.awake = true;
-      events.push({ type: 'enemy-woke', x: enemy.x, y: enemy.y });
-    }
-    enemy.phaseTimer -= dt;
-    if (enemy.phaseTimer <= 0) {
-      if (enemy.phase === 'pause') {
-        enemy.phase = 'move';
-        enemy.phaseTimer = SLIME_MOVE_TIME;
-      } else {
-        enemy.phase = 'pause';
-        enemy.phaseTimer = SLIME_PAUSE_TIME;
+  const inSight = dist <= SLIME_SIGHT_RANGE;
+
+  // O DESPERTAR (pela vista): a entrada no alcance levanta a
+  // bandeira e sai em evento ('enemy-woke') — é ele que o
+  // controlador usa para trocar a música para o tema da LUTA (a
+  // boss fight do designer). Como ele agora pode DORMIR DE NOVO
+  // ao retomar o posto, o despertar não é "uma vez só": cada
+  // volta a dormir REARMA o próximo 'enemy-woke'.
+  if (inSight && !enemy.awake) {
+    enemy.awake = true;
+    events.push({ type: 'enemy-woke', x: enemy.x, y: enemy.y });
+  }
+
+  // O ALVO do ciclo, pelo estado (a máquina da guardiã, no
+  // cabeçalho): MODO KILL → o Buscador, sempre, onde ele estiver;
+  // à vista → o Buscador (a perseguição); acordado e sem vista →
+  // o POSTO (a volta); dormindo → alvo nenhum, o ciclo nem roda.
+  let targetX = null;
+  let targetY = null;
+  let toPost = false;
+  if (enemy.killMode || inSight) {
+    targetX = player.x;
+    targetY = player.y;
+  } else if (enemy.awake) {
+    targetX = enemy.postX;
+    targetY = enemy.postY;
+    toPost = true;
+  }
+
+  if (targetX !== null) {
+    const tDist = Math.hypot(targetX - enemy.x, targetY - enemy.y);
+    if (toPost && tDist <= SLIME_POST_ARRIVE) {
+      // CHEGOU: encosta no posto e volta a DORMIR — a fase nasce
+      // como no nascimento do mapa (pausa cheia), o passo zera, e
+      // o 'enemy-slept' desce a música da luta no controlador. O
+      // próximo Buscador que entrar na vista acorda ele de novo.
+      enemy.x = enemy.postX;
+      enemy.y = enemy.postY;
+      enemy.awake = false;
+      enemy.phase = 'pause';
+      enemy.phaseTimer = SLIME_PAUSE_TIME;
+      enemy.stepAccum = 0;
+      events.push({ type: 'enemy-slept', x: enemy.x, y: enemy.y });
+    } else {
+      enemy.phaseTimer -= dt;
+      if (enemy.phaseTimer <= 0) {
+        if (enemy.phase === 'pause') {
+          enemy.phase = 'move';
+          enemy.phaseTimer = SLIME_MOVE_TIME;
+        } else {
+          enemy.phase = 'pause';
+          enemy.phaseTimer = SLIME_PAUSE_TIME;
+        }
       }
-    }
-    if (enemy.phase === 'move' && dist > 0.001) {
-      const step = SLIME_SPEED * dt;
-      const wantX = enemy.x + ((player.x - enemy.x) / dist) * step;
-      const wantY = enemy.y + ((player.y - enemy.y) / dist) * step;
-      let nextX = enemy.x;
-      let nextY = enemy.y;
-      if (!circleHitsSolid(grid, wantX, wantY, SLIME_RADIUS)) {
-        nextX = wantX;
-        nextY = wantY;
-      } else if (!circleHitsSolid(grid, wantX, enemy.y, SLIME_RADIUS)) {
-        nextX = wantX;
-      } else if (!circleHitsSolid(grid, enemy.x, wantY, SLIME_RADIUS)) {
-        nextY = wantY;
-      }
-      const moved = Math.hypot(nextX - enemy.x, nextY - enemy.y);
-      if (moved > 0) {
-        enemy.x = nextX;
-        enemy.y = nextY;
-        enemy.stepAccum += moved;
-        while (enemy.stepAccum >= SLIME_STEP_DISTANCE) {
-          enemy.stepAccum -= SLIME_STEP_DISTANCE;
-          events.push({ type: 'enemy-step', x: enemy.x, y: enemy.y });
+      if (enemy.phase === 'move' && tDist > 0.001) {
+        const step = SLIME_SPEED * dt;
+        const stepX = ((targetX - enemy.x) / tDist) * step;
+        const stepY = ((targetY - enemy.y) / tDist) * step;
+        const wantX = enemy.x + stepX;
+        const wantY = enemy.y + stepY;
+        let nextX = enemy.x;
+        let nextY = enemy.y;
+        if (!circleHitsSolid(grid, wantX, wantY, SLIME_RADIUS)) {
+          nextX = wantX;
+          nextY = wantY;
+        } else if (!circleHitsSolid(grid, wantX, enemy.y, SLIME_RADIUS)) {
+          nextX = wantX;
+        } else if (!circleHitsSolid(grid, enemy.x, wantY, SLIME_RADIUS)) {
+          nextY = wantY;
+        }
+        if (nextX === enemy.x && nextY === enemy.y) {
+          // A DEFLEXÃO DE QUINA (a mesma do Buscador): barrado
+          // por inteiro, se o contato é uma QUINA (e só ela), o
+          // passo é projetado na tangente do canto e o corpo
+          // contorna o ponto em vez de agarrar nele — com a
+          // saída por um eixo se a tangente cheia bater, como no
+          // avanço normal dele. Contato de FACE não deflete:
+          // face é parada, para ele como para o Buscador.
+          // A JANELA da procura é mais larga que a do Buscador
+          // (raio + folga + UM PASSO): o Buscador estaciona no
+          // contato exato pela busca binária do deslize, mas o
+          // avanço do guardião é tudo-ou-nada — ele pode ficar
+          // parado a até um passo CURTO do canto que o barra, e
+          // a quina tem que ser enxergada dessa distância. O
+          // contato MAIS PRÓXIMO manda: uma face encostada nele
+          // (mais perto que a quina) segue vencendo — sem deflexão.
+          const contact = contactInfo(grid, enemy.x, enemy.y, SLIME_RADIUS + CONTACT_EPS + step);
+          if (contact && contact.vertex) {
+            const nvx = enemy.x - contact.nearX;
+            const nvy = enemy.y - contact.nearY;
+            const nl = Math.hypot(nvx, nvy);
+            if (nl > 1e-6) {
+              let tx = -nvy / nl;
+              let ty = nvx / nl;
+              let proj = stepX * tx + stepY * ty;
+              if (proj < 0) {
+                tx = -tx;
+                ty = -ty;
+                proj = -proj;
+              }
+              if (proj > 1e-9) {
+                const dx = tx * proj;
+                const dy = ty * proj;
+                if (!circleHitsSolid(grid, enemy.x + dx, enemy.y + dy, SLIME_RADIUS)) {
+                  nextX = enemy.x + dx;
+                  nextY = enemy.y + dy;
+                } else if (!circleHitsSolid(grid, enemy.x + dx, enemy.y, SLIME_RADIUS)) {
+                  nextX = enemy.x + dx;
+                } else if (!circleHitsSolid(grid, enemy.x, enemy.y + dy, SLIME_RADIUS)) {
+                  nextY = enemy.y + dy;
+                }
+              }
+            }
+          }
+        }
+        const moved = Math.hypot(nextX - enemy.x, nextY - enemy.y);
+        if (moved > 0) {
+          enemy.x = nextX;
+          enemy.y = nextY;
+          enemy.stepAccum += moved;
+          while (enemy.stepAccum >= SLIME_STEP_DISTANCE) {
+            enemy.stepAccum -= SLIME_STEP_DISTANCE;
+            events.push({ type: 'enemy-step', x: enemy.x, y: enemy.y });
+          }
         }
       }
     }
@@ -1785,7 +1901,26 @@ export function update(state, input, dt) {
         best.cell.coins = 0;
         best.cell.hasKey = false;
         state.coins += coins;
-        if (key) state.hasKey = true;
+        if (key) {
+          state.hasKey = true;
+          // PEGOU A CHAVE: acabou o perdão — o guardião, se vivo,
+          // entra no MODO KILL (ver updateEnemy): sem limite de
+          // vista, sem volta ao posto, sem dormir de novo, até o
+          // nível acabar. Se ele estava DORMINDO (a chave pega na
+          // surdina), abrir o baú acorda ele direto no modo kill:
+          // o 'enemy-woke' sai daqui, e o tema da luta levanta no
+          // controlador como em qualquer despertar. (Este bloco
+          // roda ANTES do updateEnemy no passo, então ele já
+          // persegue no modo kill neste mesmo passo.)
+          const enemy = state.enemy;
+          if (enemy && enemy.alive && !enemy.killMode) {
+            enemy.killMode = true;
+            if (!enemy.awake) {
+              enemy.awake = true;
+              events.push({ type: 'enemy-woke', x: enemy.x, y: enemy.y });
+            }
+          }
+        }
         events.push({ type: 'chest-opened', coins, key, cell: { col: best.col, row: best.row } });
       }
     }
