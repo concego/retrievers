@@ -370,6 +370,7 @@ function loadLevel(next) {
   lastAlignment = null;
   elixirWasHeld = { salamander: false, bear: false, horse: false };
   escapeWasHeld = false;
+  clearPendingEdges(); // borda pendente do nível morto não entra no novo
   prevMgMove = { x: 0, y: 0 };
   fireCrackleTimer = 0.3;
   poisonHissTimer = 2.0;
@@ -775,6 +776,34 @@ let interactWasHeld = false;
 // ---- Elixires (1/2/3) e Esc: bordas por tecla, como os demais ----
 let elixirWasHeld = { salamander: false, bear: false, horse: false };
 let escapeWasHeld = false;
+
+// ---- Bordas PENDENTES: o aperto detectado espera quem o consome ----
+// Correção (20/12/2026) do bug latente achado na fatia do exame: a
+// borda era amostrada e sincronizada por QUADRO (os *WasHeld
+// acima), mas consumida por PASSO de simulação — num quadro em
+// que o acumulador não completava um passo (delta < 1/60s: jitter
+// comum, e metade dos quadros num monitor de 120Hz), a borda
+// nascia e MORRIA sem passo que a consumisse: o aperto se perdia.
+// Agora a borda detectada entra neste cofre e só sai quando o
+// PRIMEIRO passo que a consome a recebe — exatamente uma vez,
+// tenha o quadro um passo, três ou (ainda) nenhum. Os *WasHeld
+// continuam sincronizando por quadro: é a sincronia que separa
+// "borda nova" de "tecla segurada" e impede vazamento entre
+// modos. Os ramos que NÃO rodam em passos (diálogo e minigame
+// consomem as bordas deles quadro a quadro, sem perda possível)
+// ZERAM o cofre ao sincronizar: pendente é assunto do ramo do
+// mundo, e borda detectada antes de uma caixa abrir não pode
+// vazar para o mundo quando ela fecha.
+let pendingDig = false;
+let pendingSwing = false;
+let pendingInteract = false;
+let pendingElixir = null;
+function clearPendingEdges() {
+  pendingDig = false;
+  pendingSwing = false;
+  pendingInteract = false;
+  pendingElixir = null;
+}
 
 // ---- O minigame de desenterrar: eventos vindos da simulação ----
 // Enquanto o minigame roda, o mundo está pausado e quem fala é
@@ -1360,6 +1389,13 @@ function frame(now) {
     interactWasHeld = snapshot.interact;
     statusWasHeld = snapshot.status;
     escapeWasHeld = snapshot.escape;
+    // O cofre de pendentes zera junto: uma borda detectada num
+    // quadro sem passo logo antes de a caixa abrir (a lição da
+    // porta nasce assim: o aviso dispara no ramo do mundo, a cena
+    // abre no quadro seguinte) não pode vazar para o mundo quando
+    // a conversa acabar — durante o diálogo, quem consome borda é
+    // o próprio diálogo, quadro a quadro.
+    clearPendingEdges();
     // O vetor do minigame também sincroniza: com a entrada do
     // primeiro sítio segurada pela lição, uma direção SEGURADA
     // durante a caixa não pode virar um passo do cursor quando o
@@ -1397,6 +1433,11 @@ function frame(now) {
     swingWasHeld = snapshot.swing;
     interactWasHeld = snapshot.interact;
     for (const t of ['salamander', 'bear', 'horse']) elixirWasHeld[t] = snapshot.elixirHeld[t];
+    // O cofre de pendentes zera junto, como no ramo do diálogo:
+    // as bordas do minigame (Espaço/Esc) são consumidas aqui
+    // mesmo, quadro a quadro — pendente é assunto do ramo do
+    // mundo, e o sítio abre sempre com o cofre vazio.
+    clearPendingEdges();
     checkStatusKey(snapshot);
     audio.setListener(state.player);
     updateEffects(delta);
@@ -1404,37 +1445,46 @@ function frame(now) {
     return;
   }
 
-  // As bordas (Espaço, Ctrl direito, Enter) valem para o PRIMEIRO
-  // passo deste quadro; os demais passos do mesmo quadro recebem
-  // false — um aperto nunca vira duas ações.
-  let digPressed = snapshot.dig && !digWasHeld;
+  // As bordas novas deste quadro entram no COFRE de pendentes
+  // (ver a declaração dos pending*): a borda detectada não morre
+  // no quadro — ela espera o primeiro passo que a consuma. Os
+  // *WasHeld sincronizam a cada quadro como sempre: é a sincronia
+  // que impede a tecla segurada de virar borda nova a cada quadro.
+  if (snapshot.dig && !digWasHeld) pendingDig = true;
   digWasHeld = snapshot.dig;
-  let swingPressed = snapshot.swing && !swingWasHeld;
+  if (snapshot.swing && !swingWasHeld) pendingSwing = true;
   swingWasHeld = snapshot.swing;
-  let interactPressed = snapshot.interact && !interactWasHeld;
+  if (snapshot.interact && !interactWasHeld) pendingInteract = true;
   interactWasHeld = snapshot.interact;
   escapeWasHeld = snapshot.escape;
   // Elixires: a borda de cada tecla 1/2/3 vira UM pedido de bebida
-  // para o primeiro passo do quadro (a simulação recusa sozinha os
-  // pedidos sem estoque ou com o efeito já ativo).
-  let elixirPressed = null;
+  // pendente (a simulação recusa sozinha os pedidos sem estoque
+  // ou com o efeito já ativo). Se bordas de dois quadros sem passo
+  // se acumularem, vale a primeira pendente — como valia a
+  // primeira borda do quadro.
   for (const t of ['salamander', 'bear', 'horse']) {
-    if (snapshot.elixirHeld[t] && !elixirWasHeld[t] && !elixirPressed) elixirPressed = t;
+    if (snapshot.elixirHeld[t] && !elixirWasHeld[t] && !pendingElixir) pendingElixir = t;
     elixirWasHeld[t] = snapshot.elixirHeld[t];
   }
   while (accumulator >= SIM_DT) {
+    // O PRIMEIRO passo que roda consome os pendentes; os demais
+    // passos do mesmo quadro recebem false/null — um aperto nunca
+    // vira duas ações, tenha o quadro um passo ou três. E se o
+    // quadro não tiver passo nenhum, os pendentes simplesmente
+    // ficam para o próximo: é essa espera que conserta o aperto
+    // perdido a 120Hz.
     const simInput = {
       moveX: snapshot.moveX,
       moveY: snapshot.moveY,
-      digPressed,
-      swingPressed,
-      interactPressed,
-      elixir: elixirPressed,
+      digPressed: pendingDig,
+      swingPressed: pendingSwing,
+      interactPressed: pendingInteract,
+      elixir: pendingElixir,
     };
-    digPressed = false;
-    swingPressed = false;
-    interactPressed = false;
-    elixirPressed = null;
+    pendingDig = false;
+    pendingSwing = false;
+    pendingInteract = false;
+    pendingElixir = null;
     handleEvents(update(state, simInput, SIM_DT));
     accumulator -= SIM_DT;
     // Um evento pode ter enfileirado um diálogo (fala do Armando,
