@@ -250,6 +250,12 @@ function createPlayer(spawn, facing) {
   return {
     x: spawn.x,
     y: spawn.y,
+    // A característica do Buscador: o TRAJE de mineiro (suit).
+    // É ele que troca o congelamento em chão gelado pela
+    // DRENAGEM DE ENERGIA — o traje segura o frio, não o esforço
+    // (ver o bloco do frio em update). Criatura sem traje e sem
+    // ser nativa do gelo CONGELA no lugar: enemyFrozenByGround.
+    traits: { suit: true },
     hp: PLAYER_MAX_HP,
     energy: ENERGY_MAX,
     exhausted: false,
@@ -289,7 +295,8 @@ function systemsBase(cols, rows) {
     elixirs: { salamander: 0, bear: 0, horse: 0 },
     effects: { salamander: 0, bear: 0, horse: 0 }, // instante em que cada efeito acaba (0 = inativo)
     zones: [], // { kind:'fire'|'poison', cells:[{col,row}], expiresAt, burnAt?, burned? }
-    zoneAccum: { fire: 0, poison: 0 }, // dano fracionado acumulado das zonas
+    zoneAccum: { fire: 0, poison: 0 }, // dano fracionado acumulado das zonas (no Buscador)
+    enemyZoneAccum: { fire: 0, poison: 0 }, // o mesmo acúmulo, para o guardião nas zonas
     tremorWaves: [], // { cells:[{col,row}], index, nextAt }
     pendingTraps: [], // { at, col, row } — detonações em cadeia do tremor
     pickaxeLevel: 1,
@@ -298,7 +305,7 @@ function systemsBase(cols, rows) {
     // nos mapas sem combate; a chave da porta no bolso do Buscador;
     // e a morte em combate (só o combate zera a vida — ver
     // hurtPlayerCombat). Nos mapas 1–3 os três nascem inertes.
-    enemy: null, // { x, y, hp, alive, awake, phase, phaseTimer, contactTimer, stepAccum }
+    enemy: null, // { x, y, hp, alive, awake, phase, phaseTimer, contactTimer, stepAccum, traits, frozen }
     hasKey: false,
     dead: false,
     // Rochas escaváveis dentro do campo de visão NESTE passo:
@@ -698,6 +705,13 @@ function createLevel4State() {
       phaseTimer: SLIME_PAUSE_TIME,
       contactTimer: 0,
       stepAccum: 0,
+      // As CARACTERÍSTICAS da criatura (o princípio do designer):
+      // o guardião NÃO é nativo do gelo — em chão congelado ele
+      // congela no lugar (enemyFrozenByGround). Um inimigo nativo
+      // do gelo nasce com iceNative: true e é imune pela MESMA
+      // checagem. frozen é o estado vivo: está congelado agora?
+      traits: { iceNative: false },
+      frozen: false,
     },
     discoveredObjects: {},
     announcedObjects: {},
@@ -894,8 +908,63 @@ function hurtPlayerCombat(state, amount) {
   return before - state.player.hp;
 }
 
+// O caminho ÚNICO de dano do guardião: o golpe de picareta e o
+// dano das ZONAS passam por aqui. Zerou, ele cai — 'enemy-died',
+// o mesmo evento do golpe, que é o que devolve a música das fases
+// no controlador e toca o som da morte na posição dele. O acerto
+// do golpe sai como 'hit-enemy'; o ponto de zona sai como
+// 'enemy-zone-damage' (o controlador freia esse som a ~1/s, senão
+// o veneno viraria metralhadora de acertos). Devolve o dano que
+// passou de fato.
+function hurtEnemy(state, events, amount, zoneCause = null) {
+  const enemy = state.enemy;
+  if (!enemy || !enemy.alive) return 0;
+  const before = enemy.hp;
+  enemy.hp = Math.max(0, before - amount);
+  const dealt = before - enemy.hp;
+  if (dealt <= 0) return 0;
+  if (zoneCause) {
+    events.push({ type: 'enemy-zone-damage', cause: zoneCause, amount: dealt, x: enemy.x, y: enemy.y });
+  } else {
+    events.push({ type: 'hit-enemy', enemyHp: enemy.hp, x: enemy.x, y: enemy.y });
+  }
+  if (enemy.hp <= 0) {
+    enemy.alive = false;
+    events.push({ type: 'enemy-died', x: enemy.x, y: enemy.y });
+  }
+  return dealt;
+}
+
 function isFrozen(state, cell) {
   return cell.frozenUntil > state.time;
+}
+
+// ---- Características: o mundo se aplica ATRAVÉS delas ----
+// O princípio do designer (20/12/2026): criaturas e personagem
+// têm características — natureza elementar/de habitat e
+// equipamento (o traje) — e os sistemas do mundo (zonas,
+// terreno) se aplicam ATRAVÉS dessas características, nunca por
+// caso especial de espécie. As instâncias vivas:
+// - o Buscador, de TRAJE (player.traits.suit): em chão gelado
+//   NÃO congela — paga energia (o bloco do frio em update);
+// - a criatura NÃO nativa do gelo em chão congelado: CONGELA;
+// - a criatura NATIVA do gelo (traits.iceNative): imune, pela
+//   checagem abaixo — um inimigo de gelo futuro nasce com a
+//   característica e passa pela mesma porta.
+function isIceNative(creature) {
+  return !!(creature && creature.traits && creature.traits.iceNative);
+}
+
+// O guardião está congelado pelo TERRENO? Pés numa célula
+// congelada E sem ser nativo do gelo. Congelar, por enquanto, é
+// SÓ imobilizar: sem pulo, sem dano de contato — e sem dano
+// extra nenhum (quebrar o gelo não foi pedido).
+function enemyFrozenByGround(state) {
+  const enemy = state.enemy;
+  if (!enemy || !enemy.alive || isIceNative(enemy)) return false;
+  const c = cellOf(enemy.x, enemy.y);
+  const cell = cellAt(state.grid, c.col, c.row);
+  return !!cell && isFrozen(state, cell);
 }
 
 // Nome da direção de uma célula a outra (8 ventos), para os
@@ -1304,6 +1373,12 @@ function updateEnemy(state, events, dt) {
   const enemy = state.enemy;
   if (!enemy || !enemy.alive) return;
   const { player, grid } = state;
+  // O GELO do terreno: congelado, o guardião é uma estátua — o
+  // ciclo inteiro para (não desperta, não anda a fase, não pula
+  // e NÃO encosta dano nenhum), pelo tempo que o chão sob ele
+  // ficar congelado. Descongelou, ele retoma de onde estava.
+  enemy.frozen = enemyFrozenByGround(state);
+  if (enemy.frozen) return;
   if (enemy.contactTimer > 0) enemy.contactTimer -= dt;
 
   const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
@@ -1575,13 +1650,7 @@ export function update(state, input, dt) {
         }
       }
       if (enemyTarget) {
-        const enemy = state.enemy;
-        enemy.hp -= SWING_DAMAGE;
-        events.push({ type: 'hit-enemy', enemyHp: enemy.hp, x: enemy.x, y: enemy.y });
-        if (enemy.hp <= 0) {
-          enemy.alive = false;
-          events.push({ type: 'enemy-died', x: enemy.x, y: enemy.y });
-        }
+        hurtEnemy(state, events, SWING_DAMAGE);
       } else if (target) {
         const { col, row, cell } = target;
         const kind = cell.type;
@@ -1855,8 +1924,13 @@ export function update(state, input, dt) {
     // cavar dentro dela — em silêncio, salvo o que o tremor já
     // tinha revelado (aí a perda se anuncia: era patrimônio sabido).
     const pCellNow = cellOf(player.x, player.y);
+    const eCellNow = state.enemy && state.enemy.alive
+      ? cellOf(state.enemy.x, state.enemy.y)
+      : null;
     let inFire = false;
     let inPoison = false;
+    let enemyInFire = false;
+    let enemyInPoison = false;
     for (let zi = state.zones.length - 1; zi >= 0; zi--) {
       const zone = state.zones[zi];
       if (state.time >= zone.expiresAt) {
@@ -1888,6 +1962,12 @@ export function update(state, input, dt) {
         if (zone.kind === 'fire') inFire = true;
         else inPoison = true;
       }
+      // A zona não é só do Buscador: a célula do guardião entra na
+      // MESMA conta (o perigo é do mundo — ver o dano dele, abaixo).
+      if (eCellNow && zone.cells.some((zc) => zc.col === eCellNow.col && zc.row === eCellNow.row)) {
+        if (zone.kind === 'fire') enemyInFire = true;
+        else enemyInPoison = true;
+      }
     }
     // O preço de ficar: fogo cobra vida (a salamandra anula), veneno
     // cobra vida (o cavalo anula). O dano fracionado acumula e cai
@@ -1912,9 +1992,41 @@ export function update(state, input, dt) {
     } else {
       state.zoneAccum.poison = 0;
     }
+    // O preço de ficar vale para o GUARDIÃO também (regra do
+    // designer, 20/12/2026: "zonas machucam todo mundo, inclusive
+    // a slime"). Mesmas taxas do Buscador (fogo 7/s, veneno 3/s),
+    // pelo mesmo acúmulo fracionado — mas sem elixir que o proteja
+    // e sem a IA aprender a desviar: ele pula atrás do Buscador
+    // ATRAVÉS da zona, e é exatamente isso que faz atraí-lo para
+    // o veneno ou para o fogo ser uma estratégia. O dano corre
+    // pelo hurtEnemy, o caminho único: cair na zona é cair como
+    // no golpe — 'enemy-died', música de volta, som de morte.
+    if (enemyInFire) {
+      state.enemyZoneAccum.fire += FIRE_ZONE_DPS * dt;
+      while (state.enemyZoneAccum.fire >= 1 && state.enemy && state.enemy.alive) {
+        state.enemyZoneAccum.fire -= 1;
+        hurtEnemy(state, events, 1, 'fire');
+      }
+    } else {
+      state.enemyZoneAccum.fire = 0;
+    }
+    if (enemyInPoison) {
+      state.enemyZoneAccum.poison += POISON_ZONE_DPS * dt;
+      while (state.enemyZoneAccum.poison >= 1 && state.enemy && state.enemy.alive) {
+        state.enemyZoneAccum.poison -= 1;
+        hurtEnemy(state, events, 1, 'poison');
+      }
+    } else {
+      state.enemyZoneAccum.poison = 0;
+    }
 
     // O frio: pisar em célula congelada drena energia (o efeito do
     // urso anula) — e drenar até o fim exaure como qualquer gasto.
+    // O Buscador NÃO congela nesse chão: é o TRAJE dele
+    // (player.traits.suit) segurando o frio e convertendo o
+    // congelamento em esforço. A mesma célula, sob uma criatura
+    // sem traje e sem natureza de gelo, IMOBILIZA — ver
+    // enemyFrozenByGround.
     const underCell = cellAt(grid, pCellNow.col, pCellNow.row);
     if (underCell && isFrozen(state, underCell) && !effectActive(state, 'bear')) {
       player.energy = Math.max(0, player.energy - ICE_ENERGY_DPS * dt);
