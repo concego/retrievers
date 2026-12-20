@@ -1,5 +1,5 @@
-// mine-sim.js — Simulação pura da mina em tempo real (Fatias 1 e 2 da
-// integração). Sem DOM, sem áudio, sem relógio: só dados e regras.
+// mine-sim.js — Simulação pura da mina em tempo real (Fatias 1, 2 e 3
+// da integração). Sem DOM, sem áudio, sem relógio: só dados e regras.
 // NÍVEL 1 (Fatia 1): espaço ABERTO com ÁREAS ESCAVÁVEIS no chão —
 // manchas de terra onde o Buscador pode cavar o chão sob os próprios
 // pés (aperta o Espaço uma vez e a escavação segue sozinha até abrir
@@ -11,17 +11,28 @@
 // baú, que não quebra. A saída do mapa 2 é uma PORTA visível desde o
 // começo: célula SÓLIDA enquanto fechada (não se pisa numa porta) —
 // abre com o Enter, como o baú, e abrir a porta conclui o nível.
+// NÍVEL 3 (Fatia 3): o mapa de SISTEMAS — escavação com CONTEÚDO no
+// chão e na ROCHA (moedas, elixires, armadilhas, sítios de tesouro),
+// as cinco ARMADILHAS redesenhadas como SITUAÇÕES COM DURAÇÃO (fogo
+// que queima a área, veneno que fica tóxico, gelo que congela,
+// tremor que se espalha em onda e detona outras armadilhas), os
+// ELIXIRES como decisão estratégica (teclas 1/2/3) e o MINIGAME de
+// desenterrar tesouro (modelo Pokémon Reborn: cavar em volta expõe
+// a peça; bater nela a danifica; o sítio pode desmoronar). As
+// dimensões do mapa 3 são maiores (18×14): cada estado carrega as
+// próprias dimensões (state.cols/rows/worldW/worldH).
 // O estado é um objeto simples (plain data) e update() avança um
 // passo fixo, devolvendo os eventos do passo.
 
 // ---- Constantes de teste (valores v1 do documento de design) ----
-export const COLS = 16; // células no eixo X
-export const ROWS = 12; // células no eixo Y
+export const COLS = 16; // células no eixo X (níveis 1 e 2)
+export const ROWS = 12; // células no eixo Y (níveis 1 e 2)
 export const CELL = 2; // unidades de mundo por célula
 export const WORLD_WIDTH = COLS * CELL; // 32 unidades
 export const WORLD_HEIGHT = ROWS * CELL; // 24 unidades
 
-export const HARDNESS = 40; // dureza de cada célula escavável
+export const HARDNESS = 40; // dureza de cada célula escavável de chão
+export const ROCK_HARDNESS = 60; // dureza da rocha (parede): mais funda
 export const DIG_POWER = 10; // dureza removida por segundo cavando
 export const DIG_DRAIN = 5; // energia por segundo enquanto cava
 export const DIG_TICK_INTERVAL = 0.25; // segundos de escavação por "batida" sonora
@@ -44,6 +55,32 @@ export const SWING_COST = 4; // energia por golpe (acertando ou não)
 export const BREAKABLE_HP = 30; // parede quebrável: 3 golpes
 export const CONTAINER_HP = 10; // caixa e barril: 1 golpe
 
+// ---- Fatia 3: armadilhas, elixires e o minigame de tesouro ----
+// Danos-base das armadilhas: os do jogo antigo (dano 18, fogo 14,
+// tremor 10 por acerto). O veneno e o fogo cobram POR SEGUNDO dentro
+// da zona — são situações com duração, não eventos instantâneos.
+export const TRAP_DAMAGE = 18; // armadilha de dano: instantâneo
+export const TRAP_FIRE_BURST = 14; // fogo: a explosão inicial
+export const TRAP_TREMOR_HIT = 10; // tremor: por célula que a onda acerta COM o jogador nela
+export const FIRE_ZONE_SECONDS = 20; // quanto tempo a área fica queimando
+export const FIRE_ZONE_DPS = 7; // vida por segundo dentro do fogo
+export const FIRE_BURN_AT = 10; // aos 10s o fogo destrói o conteúdo das células da zona
+export const POISON_ZONE_SECONDS = 20; // quanto tempo a área fica tóxica
+export const POISON_ZONE_DPS = 3; // vida por segundo dentro do veneno
+export const ICE_FREEZE_SECONDS = 30; // quanto tempo as células ficam congeladas
+export const ICE_ENERGY_DPS = 4; // energia por segundo pisando em célula congelada
+export const TREMOR_WAVE_STEP = 0.35; // segundos entre uma célula e outra da onda
+export const TREMOR_CHAIN_DELAY = 0.3; // atraso da armadilha detonada pela onda
+export const ELIXIR_DURATION = 15; // segundos de efeito de cada elixir
+export const COLLAPSE_WALL_DAMAGE = 15; // desmoronamento de sítio de parede cai em quem cava
+// Valores do tesouro por tier (os do jogo antigo): comum 10–15,
+// incomum 25–35, raro 60–80.
+export const TREASURE_VALUES = {
+  1: { min: 10, spread: 6 },
+  2: { min: 25, spread: 11 },
+  3: { min: 60, spread: 21 },
+};
+
 // Tipos de célula:
 // 'wall'       — parede sólida (a borda do mundo); bloqueia o movimento.
 // 'floor'      — chão aberto, pisável, não escavável.
@@ -57,8 +94,13 @@ export const CONTAINER_HP = 10; // caixa e barril: 1 golpe
 // 'barrel'     — barril (nível 2): contêiner quebrável, sólido, tem HP.
 // 'chest'      — baú (nível 2): sólido, NÃO quebra; abre com Enter.
 // 'chest-open' — baú já aberto: continua sólido, não abre de novo.
+// 'rock'       — ROCHA (nível 3): célula de parede ESCAVÁVEL com o
+//                Espaço, encostado nela — é sólida (ninguém pisa numa
+//                parede), tem dureza própria (60) e pode esconder
+//                conteúdo como o chão escavável. Cavada até o fim,
+//                vira 'dug': uma ALCOVA pisável na linha do muro.
 // Tipos sólidos para o movimento (encostou, o círculo para tocando):
-const SOLID_TYPES = new Set(['wall', 'breakable', 'crate', 'barrel', 'chest', 'chest-open']);
+const SOLID_TYPES = new Set(['wall', 'breakable', 'crate', 'barrel', 'chest', 'chest-open', 'rock']);
 // Tipos que o golpe da picareta danifica (o baú está fora de propósito):
 const BREAKABLE_TYPES = new Set(['breakable', 'crate', 'barrel']);
 // Tipos INTERATIVOS que se anunciam por proximidade (evento
@@ -141,13 +183,29 @@ const LEVEL2 = {
 
 // ---- Criação do estado ----
 
-function createCell(col, row) {
+function createCell(col, row, cols = COLS, rows = ROWS) {
   // hp: resistência dos objetos quebráveis; coins: conteúdo dos contêineres.
-  // isDoor: a célula é uma porta fechada (só a saída do nível 2) —
+  // isDoor: a célula é uma porta fechada (a saída dos mapas 2 e 3) —
   // sólida para o movimento e flanco de parede para o scanner.
-  const isBorder = col === 0 || row === 0 || col === COLS - 1 || row === ROWS - 1;
-  if (isBorder) return { type: 'wall', hardness: 0, hp: 0, coins: 0, isExit: false, isDoor: false };
-  return { type: 'floor', hardness: 0, hp: 0, coins: 0, isExit: false, isDoor: false };
+  // maxHardness: a dureza cheia da célula escavável (chão 40, rocha
+  // 60) — o progresso da escavação se mede contra ela.
+  // content (Fatia 3): o que a escavação esconde — null ou
+  // { type:'coins', amount } / { type:'elixir', elixir } /
+  // { type:'trap', trap, triggered } / { type:'site', tier } /
+  // { type:'empty' }. Só existe em células escaváveis do mapa 3.
+  // revealed: o tremor já mostrou o conteúdo desta célula.
+  // frozenUntil: instante (state.time) até o qual a célula está
+  // congelada pela armadilha de gelo; 0 = não está.
+  // site/siteResolved: o sítio de tesouro aberto nesta célula e se
+  // ele já se resolveu (extraído ou desmoronado).
+  const base = {
+    hardness: 0, maxHardness: HARDNESS, hp: 0, coins: 0,
+    isExit: false, isDoor: false, content: null, revealed: false,
+    frozenUntil: 0, site: null, siteResolved: false,
+  };
+  const isBorder = col === 0 || row === 0 || col === cols - 1 || row === rows - 1;
+  if (isBorder) return { ...base, type: 'wall' };
+  return { ...base, type: 'floor' };
 }
 
 function createPlayer(spawn, facing) {
@@ -169,20 +227,44 @@ function createPlayer(spawn, facing) {
   };
 }
 
-function emptyGrid() {
+function emptyGrid(cols = COLS, rows = ROWS) {
   const grid = [];
-  for (let row = 0; row < ROWS; row++) {
+  for (let row = 0; row < rows; row++) {
     const line = [];
-    for (let col = 0; col < COLS; col++) line.push(createCell(col, row));
+    for (let col = 0; col < cols; col++) line.push(createCell(col, row, cols, rows));
     grid.push(line);
   }
   return grid;
 }
 
+// Campos comuns da Fatia 3 em TODOS os níveis (nos mapas 1 e 2 eles
+// nascem zerados e inertes): as dimensões próprias do nível, os
+// elixires do Buscador, os efeitos ativos, as zonas de armadilha em
+// curso, as ondas de tremor, as detonações em cadeia agendadas, o
+// nível da picareta (fixo em 1 por enquanto) e o minigame aberto.
+function systemsBase(cols, rows) {
+  return {
+    cols,
+    rows,
+    worldW: cols * CELL,
+    worldH: rows * CELL,
+    elixirs: { salamander: 0, bear: 0, horse: 0 },
+    effects: { salamander: 0, bear: 0, horse: 0 }, // instante em que cada efeito acaba (0 = inativo)
+    zones: [], // { kind:'fire'|'poison', cells:[{col,row}], expiresAt, burnAt?, burned? }
+    zoneAccum: { fire: 0, poison: 0 }, // dano fracionado acumulado das zonas
+    tremorWaves: [], // { cells:[{col,row}], index, nextAt }
+    pendingTraps: [], // { at, col, row } — detonações em cadeia do tremor
+    pickaxeLevel: 1,
+    minigame: null, // { col, row, cursor:{c,r} } enquanto o minigame roda
+  };
+}
+
 // Cria o estado de um nível do tutorial: 1 = a mina escavável da
-// Fatia 1 (layout intocado); 2 = o mapa de quebrar e abrir da Fatia 2.
+// Fatia 1 (layout intocado); 2 = o mapa de quebrar e abrir da Fatia 2;
+// 3 = o mapa de sistemas da Fatia 3.
 export function createMineState(level = 1) {
   if (level === 2) return createLevel2State();
+  if (level === 3) return createLevel3State();
   const grid = emptyGrid();
   for (const { col, row } of DIGGABLE_PATCHES) {
     grid[row][col].type = 'diggable';
@@ -196,6 +278,7 @@ export function createMineState(level = 1) {
     time: 0,
     complete: false,
     coins: 0, // moedas recolhidas no nível
+    ...systemsBase(COLS, ROWS),
     grid,
     exit: { col: EXIT_CELL.col, row: EXIT_CELL.row, revealed: false, armed: false, buried: true },
     player: createPlayer(SPAWN, { x: 0, y: -1 }), // nasce olhando para o norte
@@ -249,6 +332,7 @@ function createLevel2State() {
     time: 0,
     complete: false,
     coins: 0,
+    ...systemsBase(COLS, ROWS),
     grid,
     // Saída visível desde o começo: nasce REVELADA (conhecida), então
     // o farol sonoro dela toca desde o começo: o farol segue o
@@ -264,10 +348,143 @@ function createLevel2State() {
   };
 }
 
+// ---- Nível 3: o mapa de SISTEMAS (Fatia 3) ----
+// Mapa maior (18×14) e SINUOSO: três faixas de salas separadas por
+// dois muros verticais (colunas 6 e 12) e um muro horizontal (linha
+// 9), com brechas que obrigam o caminho em zigue-zague. Os bolsões
+// vêm em sequência, um sistema por vez:
+// 1. SALA DE ENTRADA (oeste, norte): o Armando entrega o kit de
+//    elixires (1 de cada — o estado nasce com eles).
+// 2. BOLSO DO CHÃO (oeste, meio): mancha escavável de três células —
+//    moedas, armadilha de DANO e uma vazia. A aula do conteúdo: cavar
+//    agora ESCONDE coisas, e nem toda coisa é boa.
+// 3. BOLSO DA ROCHA (sala do meio): três ROCHAS na linha do Muro B —
+//    elixir do urso, armadilha de TREMOR (a onda revela as rochas
+//    vizinhas) e moedas. Parede também se cava, encostado nela.
+// 4. BOLSO DO FOGO (leste, norte): mancha com a armadilha de FOGO e,
+//    VIZINHA dela (dentro da futura zona), um elixir do cavalo e
+//    moedas — vale correr contra a queima (10s) ou gastar a
+//    salamandra do kit.
+// 5. BOLSO DO GELO (leste, sul): armadilha de GELO ao lado da célula
+//    boa (moedas): disparou, a boa congela junto — é o elixir do
+//    urso (o do kit ou o da rocha) que destrava a escavação.
+// 6. BOLSO DO VENENO (centro, sul): a mancha fica na rota direta
+//    para a antecâmara da porta; a armadilha de VENENO no meio dela
+//    deixa a área tóxica por 20s — esperar, dar a volta ou cruzar
+//    com o elixir do cavalo.
+// 7. O SÍTIO (sudoeste): a célula de TESOURO garantida (tier 1, sítio
+//    de chão 4×4) — a aula do minigame — com moedas e uma vazia ao
+//    lado.
+// 8. A PORTA (sudoeste, sul): a saída é uma porta como a do mapa 2 —
+//    sólida, Enter ao lado abre, abrir conclui.
+const LEVEL3_COLS = 18;
+const LEVEL3_ROWS = 14;
+const LEVEL3 = {
+  spawn: { x: 3, y: 3 }, // centro da célula (1,1), sala de entrada
+  facing: { x: 1, y: 0 },
+  exit: { col: 4, row: 12 }, // a porta, no sul da sala do sítio
+  walls: [
+    // Muro A (coluna 6), exceto as brechas nas linhas 6 e 10:
+    ...[1, 2, 3, 4, 5, 7, 8, 9, 11, 12].map((row) => ({ col: 6, row })),
+    // Muro B (coluna 12), exceto as brechas nas linhas 2, 8 e 11 e
+    // as ROCHAS nas linhas 4, 5 e 6 (elas entram como 'rock' abaixo):
+    ...[1, 3, 7, 9, 10, 12].map((row) => ({ col: 12, row })),
+    // O reforço atrás das rochas (coluna 13, linhas 3–7): cavar a
+    // rocha abre uma ALCOVA na linha do muro, nunca uma passagem —
+    // atrás da alcova continua parede.
+    ...[3, 4, 5, 6, 7].map((row) => ({ col: 13, row })),
+    // Muro horizontal (linha 9), exceto a brecha na coluna 14:
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16].map((col) => ({ col, row: 9 })),
+  ],
+  // Rochas do Muro B (conteúdo escondido, como no chão):
+  rocks: [
+    { col: 12, row: 4, content: { type: 'elixir', elixir: 'bear' } },
+    { col: 12, row: 5, content: { type: 'trap', trap: 'tremor' } },
+    { col: 12, row: 6, content: { type: 'coins' } },
+  ],
+  // Manchas de chão escavável com conteúdo (bolsões 2, 4, 5, 6 e 7):
+  patches: [
+    // Bolso do chão (oeste):
+    { col: 2, row: 6, content: { type: 'coins' } },
+    { col: 3, row: 6, content: { type: 'trap', trap: 'damage' } },
+    { col: 4, row: 6, content: { type: 'empty' } },
+    // Bolso do fogo (leste, norte):
+    { col: 14, row: 4, content: { type: 'trap', trap: 'fire' } },
+    { col: 15, row: 4, content: { type: 'elixir', elixir: 'horse' } },
+    { col: 14, row: 5, content: { type: 'empty' } },
+    { col: 15, row: 5, content: { type: 'coins' } },
+    // Bolso do gelo (leste, sul):
+    { col: 13, row: 11, content: { type: 'empty' } },
+    { col: 14, row: 11, content: { type: 'trap', trap: 'ice' } },
+    { col: 15, row: 11, content: { type: 'coins' } },
+    // Bolso do veneno (centro, sul):
+    { col: 9, row: 10, content: { type: 'coins' } },
+    { col: 9, row: 11, content: { type: 'trap', trap: 'poison' } },
+    { col: 9, row: 12, content: { type: 'empty' } },
+    // O sítio (sudoeste):
+    { col: 2, row: 11, content: { type: 'site', tier: 1 } },
+    { col: 3, row: 11, content: { type: 'coins' } },
+    { col: 4, row: 11, content: { type: 'empty' } },
+  ],
+};
+
+function makeContent(spec) {
+  // Materializa o conteúdo de uma célula do mapa 3: as moedas rolam
+  // o valor na criação (3 + 0..5, a faixa do jogo antigo); a
+  // armadilha nasce desarmada e sem ter disparado.
+  if (!spec) return null;
+  if (spec.type === 'coins') return { type: 'coins', amount: 3 + Math.floor(Math.random() * 6) };
+  if (spec.type === 'trap') return { type: 'trap', trap: spec.trap, triggered: false, chainQueued: false };
+  if (spec.type === 'elixir') return { type: 'elixir', elixir: spec.elixir };
+  if (spec.type === 'site') return { type: 'site', tier: spec.tier };
+  return { type: 'empty' };
+}
+
+function createLevel3State() {
+  const grid = emptyGrid(LEVEL3_COLS, LEVEL3_ROWS);
+  for (const { col, row } of LEVEL3.walls) grid[row][col].type = 'wall';
+  for (const { col, row, content } of LEVEL3.rocks) {
+    const cell = grid[row][col];
+    cell.type = 'rock';
+    cell.hardness = ROCK_HARDNESS;
+    cell.maxHardness = ROCK_HARDNESS;
+    cell.content = makeContent(content);
+  }
+  for (const { col, row, content } of LEVEL3.patches) {
+    const cell = grid[row][col];
+    cell.type = 'diggable';
+    cell.hardness = HARDNESS;
+    cell.maxHardness = HARDNESS;
+    cell.content = makeContent(content);
+  }
+  const exitCell = grid[LEVEL3.exit.row][LEVEL3.exit.col];
+  exitCell.type = 'exit';
+  exitCell.isExit = true;
+  exitCell.isDoor = true; // a saída do mapa 3 também é uma PORTA
+
+  const state = {
+    level: 3,
+    time: 0,
+    complete: false,
+    coins: 0,
+    ...systemsBase(LEVEL3_COLS, LEVEL3_ROWS),
+    grid,
+    // Porta conhecida desde o começo (como no mapa 2): farol desde o
+    // começo, conclusão pelo Enter ao lado dela.
+    exit: { col: LEVEL3.exit.col, row: LEVEL3.exit.row, revealed: true, armed: true, buried: false },
+    player: createPlayer(LEVEL3.spawn, LEVEL3.facing),
+    discoveredObjects: {},
+    objectsInView: [],
+  };
+  // O kit do Armando: um elixir de cada, entregue na abertura.
+  state.elixirs = { salamander: 1, bear: 1, horse: 1 };
+  return state;
+}
+
 // ---- Utilidades internas ----
 
 function cellAt(grid, col, row) {
-  if (col < 0 || row < 0 || col >= COLS || row >= ROWS) return null;
+  if (col < 0 || row < 0 || row >= grid.length || col >= grid[0].length) return null;
   return grid[row][col];
 }
 
@@ -339,20 +556,450 @@ function terrainAt(grid, x, y) {
   return 'stone';
 }
 
+// ---- Fatia 3: sistemas (armadilhas, elixires, minigame) ----
+
+// As 8 células vizinhas de (col,row), dentro da grade, na ordem
+// HORÁRIA a partir do norte — é a ordem em que a onda do tremor se
+// espalha: o Buscador ouve a onda girar em volta da armadilha.
+const NEIGHBOR_ORDER = [
+  { dc: 0, dr: -1 }, { dc: 1, dr: -1 }, { dc: 1, dr: 0 }, { dc: 1, dr: 1 },
+  { dc: 0, dr: 1 }, { dc: -1, dr: 1 }, { dc: -1, dr: 0 }, { dc: -1, dr: -1 },
+];
+function neighbors8(grid, col, row) {
+  const out = [];
+  for (const { dc, dr } of NEIGHBOR_ORDER) {
+    const c = col + dc;
+    const r = row + dr;
+    if (cellAt(grid, c, r)) out.push({ col: c, row: r });
+  }
+  return out;
+}
+
+// A célula e as 8 vizinhas (a área 3×3 das zonas de fogo e veneno).
+function areaAround(grid, col, row) {
+  const cells = [{ col, row }];
+  for (const n of neighbors8(grid, col, row)) cells.push(n);
+  return cells;
+}
+
+function effectActive(state, type) {
+  return state.effects[type] > state.time;
+}
+
+// Dano de armadilha/ambiente no tutorial: a vida NUNCA zera por
+// armadilha — o piso é 1 (ainda não existe sistema de morte; quem
+// define a consequência da morte é o design da guilda, não esta
+// fatia). O corte é SILENCIOSO: devolve o dano que passou de fato.
+function hurtPlayer(state, amount) {
+  const before = state.player.hp;
+  state.player.hp = Math.max(1, before - amount);
+  return before - state.player.hp;
+}
+
+function isFrozen(state, cell) {
+  return cell.frozenUntil > state.time;
+}
+
+// Nome da direção de uma célula a outra (8 ventos), para os
+// anúncios do tremor: "revelou moedas ao nordeste".
+const DIRECTION_NAMES = {
+  '0,-1': 'norte', '1,-1': 'nordeste', '1,0': 'leste', '1,1': 'sudeste',
+  '0,1': 'sul', '-1,1': 'sudoeste', '-1,0': 'oeste', '-1,-1': 'noroeste',
+  '0,0': 'aqui mesmo',
+};
+function directionName(fromCol, fromRow, toCol, toRow) {
+  const dc = Math.sign(toCol - fromCol);
+  const dr = Math.sign(toRow - fromRow);
+  return DIRECTION_NAMES[`${dc},${dr}`] || 'aqui mesmo';
+}
+
+// Resumo falável de um conteúdo, para o tremor anunciar o que
+// revelou: moedas, um elixir (com o tipo), uma armadilha, um brilho.
+function contentSummary(content) {
+  if (!content) return null;
+  if (content.type === 'coins') return { kind: 'coins' };
+  if (content.type === 'elixir') return { kind: 'elixir', elixir: content.elixir };
+  if (content.type === 'trap') return { kind: 'trap' };
+  if (content.type === 'site') return { kind: 'site', tier: content.tier };
+  return null; // 'empty': revelar o vazio é marca silenciosa
+}
+
+// Dispara a armadilha escondida numa célula (a célula já foi cavada
+// — foi a escavação que a acordou — ou a onda do tremor a detonou).
+function triggerTrap(state, events, col, row) {
+  const { grid } = state;
+  const cell = cellAt(grid, col, row);
+  const content = cell && cell.content;
+  if (!content || content.type !== 'trap' || content.triggered) return;
+  content.triggered = true;
+  const at = { col, row };
+  // O dano DIRETO de uma armadilha acerta quem está NA célula dela
+  // (quem a cavou, no disparo comum). Detonada em cadeia pelo
+  // tremor, ela dispara no vazio se ninguém estiver lá — os EFEITOS
+  // de área (zona, onda, congelamento) acontecem de qualquer jeito.
+  const pCell = cellOf(state.player.x, state.player.y);
+  const onCell = pCell.col === col && pCell.row === row;
+  if (content.trap === 'damage') {
+    const dealt = onCell ? hurtPlayer(state, TRAP_DAMAGE) : 0;
+    events.push({ type: 'trap', trap: 'damage', damage: dealt, cell: at });
+  } else if (content.trap === 'fire') {
+    // A explosão fere quem cavou (a salamandra anula); a ÁREA fica
+    // queimando por FIRE_ZONE_SECONDS — e na metade do tempo o fogo
+    // consome o conteúdo do que ainda estiver por cavar na zona.
+    const prevented = onCell && effectActive(state, 'salamander');
+    const dealt = onCell && !prevented ? hurtPlayer(state, TRAP_FIRE_BURST) : 0;
+    state.zones.push({
+      kind: 'fire',
+      cells: areaAround(grid, col, row),
+      expiresAt: state.time + FIRE_ZONE_SECONDS,
+      burnAt: state.time + FIRE_BURN_AT,
+      burned: false,
+    });
+    events.push({ type: 'trap', trap: 'fire', damage: dealt, prevented, cell: at });
+  } else if (content.trap === 'poison') {
+    state.zones.push({
+      kind: 'poison',
+      cells: areaAround(grid, col, row),
+      expiresAt: state.time + POISON_ZONE_SECONDS,
+    });
+    events.push({ type: 'trap', trap: 'poison', damage: 0, cell: at });
+  } else if (content.trap === 'ice') {
+    // Congela as 8 vizinhas (a célula da armadilha já foi cavada):
+    // célula congelada não cava sem o efeito do urso, e pisar nela
+    // drena energia — o frio cobra esforço, não congela o Buscador.
+    for (const n of neighbors8(grid, col, row)) {
+      cellAt(grid, n.col, n.row).frozenUntil = state.time + ICE_FREEZE_SECONDS;
+    }
+    events.push({ type: 'trap', trap: 'ice', damage: 0, cell: at });
+  } else if (content.trap === 'tremor') {
+    // A onda nasce e se espalha uma célula por vez: quem estiver
+    // numa célula quando a onda a alcança toma o acerto; o que a
+    // onda alcança, ela REVELA; armadilha alcançada, ela DETONA.
+    state.tremorWaves.push({
+      cells: neighbors8(grid, col, row),
+      index: 0,
+      nextAt: state.time + TREMOR_WAVE_STEP,
+    });
+    events.push({ type: 'trap', trap: 'tremor', damage: 0, cell: at });
+  }
+  cell.content = null; // disparou: o conteúdo se consumiu
+}
+
+// A rocha que o Espaço alcança: a célula 'rock' de centro mais
+// próximo dentro de OBJECT_REACH, com preferência forte pelas que
+// estão no hemisfério do olhar (a rocha "à frente") — mesma régua
+// generosa do golpe: encostou na parede certa, o verbo acha o alvo.
+function findRockTarget(state) {
+  const { player, grid } = state;
+  let best = null;
+  let bestScore = Infinity;
+  for (let row = 0; row < grid.length; row++) {
+    for (let col = 0; col < grid[0].length; col++) {
+      const cell = grid[row][col];
+      if (cell.type !== 'rock') continue;
+      const cx = (col + 0.5) * CELL;
+      const cy = (row + 0.5) * CELL;
+      const d = Math.hypot(player.x - cx, player.y - cy);
+      if (d > OBJECT_REACH) continue;
+      const dot = d > 1e-9
+        ? ((cx - player.x) * player.facing.x + (cy - player.y) * player.facing.y) / d
+        : 1;
+      const score = (dot >= 0 ? 0 : 100) + d;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { col, row, cell };
+      }
+    }
+  }
+  return best;
+}
+
+// Reentrar num sítio já aberto (o Esc o deixou no meio): o minigame
+// retoma com o cursor no canto e o sítio EXATAMENTE como ficou.
+function enterMinigame(state, events, cell, col, row) {
+  state.minigame = { col, row, cursor: { c: 0, r: 0 } };
+  events.push({
+    type: 'enter-minigame',
+    tier: cell.site.tier,
+    surface: cell.site.surface,
+    cell: { col, row },
+    resumed: true,
+  });
+}
+
+// O desfecho de uma escavação concluída (chão ou rocha): a célula
+// vira buraco/alcova e o CONTEÚDO dela se resolve — achou, anuncia
+// (evento); não achou (vazio), silêncio. Sítio de tesouro é o caso
+// especial: ou a picareta já passou do tier dele (extração direta),
+// ou o jogo entra no MINIGAME e a célula fica como está até o
+// sítio se resolver (extraído ou desmoronado).
+function resolveDig(state, events, cell, col, row) {
+  const content = cell.content;
+  if (content && content.type === 'site' && state.pickaxeLevel <= content.tier) {
+    cell.site = createSite(content.tier, cell.type === 'rock' ? 'wall' : 'floor');
+    cell.siteFound = true;
+    state.minigame = { col, row, cursor: { c: 0, r: 0 } };
+    events.push({
+      type: 'enter-minigame',
+      tier: content.tier,
+      surface: cell.site.surface,
+      cell: { col, row },
+    });
+    return; // a célula NÃO vira 'dug' enquanto o sítio está aberto
+  }
+  const wasExit = cell.isExit;
+  cell.type = wasExit ? 'exit' : 'dug';
+  events.push({ type: 'block-break', cell: { col, row }, wasExit });
+  if (wasExit) {
+    state.exit.revealed = true;
+    state.exit.armed = false; // só arma depois que o jogador sair dela
+    events.push({ type: 'exit-revealed' });
+  }
+  if (!content) return;
+  if (content.type === 'coins') {
+    state.coins += content.amount;
+    events.push({ type: 'content-coins', amount: content.amount, cell: { col, row } });
+  } else if (content.type === 'elixir') {
+    state.elixirs[content.elixir] += 1;
+    events.push({ type: 'content-elixir', elixir: content.elixir, cell: { col, row } });
+  } else if (content.type === 'trap') {
+    triggerTrap(state, events, col, row);
+  } else if (content.type === 'site') {
+    // Picareta acima do tier: sem minigame — extração direta, valor
+    // cheio da raridade. O tesouro vira moedas na hora (a economia
+    // de inventário/venda é sistema da guilda, fatia futura).
+    const value = rollTreasureValue(content.tier);
+    state.coins += value;
+    events.push({ type: 'treasure-auto', value, tier: content.tier, cell: { col, row } });
+  }
+  // 'empty': nada — a ausência de evento é a informação.
+  cell.content = null;
+}
+
+function rollTreasureValue(tier) {
+  const { min, spread } = TREASURE_VALUES[tier] || TREASURE_VALUES[1];
+  return min + Math.floor(Math.random() * spread);
+}
+
+// ---- O minigame de desenterrar (modelo Pokémon Reborn) ----
+// O sítio é uma grade pequena (chão 4×4, parede 4×3). Cada ponto tem
+// CAMADA: 2 (rocha grossa), 1 (rocha fina), 0 (aberto). O tesouro
+// ocupa uma forma conexa de tier+1 pontos. Cavar um ponto comum
+// tira a camada dele E faz a camada dos pontos de tesouro vizinhos
+// (ortogonais) desmoronar em 1 — é cavando EM VOLTA que a peça se
+// expõe sem apanhar. Cavar direto no tesouro: com a camada grossa,
+// ela só afina (e o tique metálico avisa o que há embaixo); com a
+// camada fina ou já exposto, é PANCADA: a peça perde 25% do valor
+// e o medidor de colapso salta. Colapso em 100: o sítio desmorona.
+export function createSite(tier, surface) {
+  const cols = 4;
+  const rows = surface === 'wall' ? 3 : 4;
+  const layers = [];
+  for (let r = 0; r < rows; r++) layers.push(new Array(cols).fill(2));
+  // A forma do tesouro: nasce num ponto e cresce por vizinhos
+  // ortogonais até ter tier+1 pontos — uma peça só, conexa.
+  const count = tier + 1;
+  const treasure = new Set();
+  const startC = Math.floor(Math.random() * cols);
+  const startR = Math.floor(Math.random() * rows);
+  treasure.add(`${startC},${startR}`);
+  while (treasure.size < count) {
+    const frontier = [];
+    for (const key of treasure) {
+      const [c, r] = key.split(',').map(Number);
+      for (const { dc, dr } of [{ dc: 1, dr: 0 }, { dc: -1, dr: 0 }, { dc: 0, dr: 1 }, { dc: 0, dr: -1 }]) {
+        const nc = c + dc;
+        const nr = r + dr;
+        if (nc >= 0 && nr >= 0 && nc < cols && nr < rows && !treasure.has(`${nc},${nr}`)) {
+          frontier.push(`${nc},${nr}`);
+        }
+      }
+    }
+    if (!frontier.length) break;
+    treasure.add(frontier[Math.floor(Math.random() * frontier.length)]);
+  }
+  const value = rollTreasureValue(tier);
+  return {
+    tier, surface, cols, rows, layers, treasure,
+    value, baseValue: value, collapse: 0, resolved: false,
+  };
+}
+
+// A descrição falada do ponto sob o cursor: a camada manda — e
+// "brilho exposto" só quando um ponto DE TESOURO chegou à camada 0.
+export function sitePointDesc(site, c, r) {
+  const layer = site.layers[r][c];
+  if (layer === 0 && site.treasure.has(`${c},${r}`)) return 'brilho exposto';
+  if (layer === 2) return 'rocha grossa';
+  if (layer === 1) return 'rocha fina';
+  return 'aberto';
+}
+
+function exposedCount(site) {
+  let n = 0;
+  for (const key of site.treasure) {
+    const [c, r] = key.split(',').map(Number);
+    if (site.layers[r][c] === 0) n++;
+  }
+  return n;
+}
+
+// Fecha o sítio (extraído ou desmoronado): a célula vira buraco
+// cavado e o minigame sai de cena.
+function closeSite(state, cell) {
+  cell.type = 'dug';
+  cell.content = null;
+  cell.site.resolved = true;
+  cell.siteResolved = true;
+  state.minigame = null;
+}
+
+// Cursor do minigame: WASD/setas movem um ponto por vez (o
+// controlador entrega as bordas); o evento devolve a descrição do
+// ponto novo — mover É ler o sítio pelo ouvido.
+export function minigameMove(state, dx, dy) {
+  const events = [];
+  const mg = state.minigame;
+  if (!mg) return events;
+  const cell = cellAt(state.grid, mg.col, mg.row);
+  const site = cell && cell.site;
+  if (!site) { state.minigame = null; return events; }
+  mg.cursor.c = Math.max(0, Math.min(site.cols - 1, mg.cursor.c + dx));
+  mg.cursor.r = Math.max(0, Math.min(site.rows - 1, mg.cursor.r + dy));
+  events.push({
+    type: 'mg-cursor',
+    desc: sitePointDesc(site, mg.cursor.c, mg.cursor.r),
+    cursor: { ...mg.cursor },
+  });
+  return events;
+}
+
+// Esc abandona o minigame: o sítio fica EXATAMENTE como está
+// (camadas, colapso, dano) — cavar a célula de novo reentra nele.
+export function minigameAbandon(state) {
+  const events = [];
+  if (!state.minigame) return events;
+  state.minigame = null;
+  events.push({ type: 'mg-abandon' });
+  return events;
+}
+
+// Uma cavada do minigame (Espaço sobre o ponto do cursor).
+export function minigameDig(state) {
+  const events = [];
+  const mg = state.minigame;
+  if (!mg) return events;
+  const cell = cellAt(state.grid, mg.col, mg.row);
+  const site = cell && cell.site;
+  if (!site) { state.minigame = null; return events; }
+  const { c, r } = mg.cursor;
+  const key = `${c},${r}`;
+  const isTreasure = site.treasure.has(key);
+  const layer = site.layers[r][c];
+
+  if (isTreasure && layer === 2) {
+    // Cavar o tesouro sob a rocha grossa: a camada só afina — e o
+    // tique metálico entrega que tem peça bem embaixo da fina.
+    site.layers[r][c] = 1;
+    site.collapse += 8;
+    events.push({ type: 'mg-warning', desc: sitePointDesc(site, c, r), collapse: site.collapse, cursor: { c, r } });
+  } else if (isTreasure) {
+    // PANCADA (camada fina ou peça exposta): a peça trinca — perde
+    // 25% do valor — e o sítio range: colapso +25.
+    site.value = Math.floor(site.value * 0.75);
+    site.collapse += 25;
+    events.push({ type: 'mg-strike', value: site.value, collapse: site.collapse, cursor: { c, r } });
+  } else {
+    // Ponto comum: perde a própria camada e faz DESMORONAR em 1 a
+    // camada dos pontos de tesouro ortogonais — o caminho seguro
+    // de expor a peça sem tocar nela.
+    if (layer > 0) site.layers[r][c] = layer - 1;
+    site.collapse += 8;
+    events.push({ type: 'mg-dig', layer: site.layers[r][c], desc: sitePointDesc(site, c, r), collapse: site.collapse, cursor: { c, r } });
+    for (const { dc, dr } of [{ dc: 1, dr: 0 }, { dc: -1, dr: 0 }, { dc: 0, dr: 1 }, { dc: 0, dr: -1 }]) {
+      const nc = c + dc;
+      const nr = r + dr;
+      if (nc < 0 || nr < 0 || nc >= site.cols || nr >= site.rows) continue;
+      const nKey = `${nc},${nr}`;
+      if (!site.treasure.has(nKey)) continue;
+      if (site.layers[nr][nc] > 0) {
+        site.layers[nr][nc] -= 1;
+        if (site.layers[nr][nc] === 0) {
+          events.push({ type: 'mg-exposed', done: exposedCount(site), total: site.treasure.size, cursor: { c: nc, r: nr } });
+        }
+      }
+    }
+  }
+
+  // Extração: TODOS os pontos da peça na camada 0 — ela sai inteira
+  // pelo valor que sobrou das pancadas. (A extração ganha do
+  // colapso quando os dois acontecem na mesma cavada: quem expôs a
+  // peça inteira a desenterrou antes de o sítio cair.)
+  if (exposedCount(site) === site.treasure.size) {
+    const value = site.value;
+    state.coins += value;
+    events.push({ type: 'mg-extracted', value, tier: site.tier });
+    closeSite(state, cell);
+    return events;
+  }
+  // Colapso: no chão, o sítio é SOTERRADO e o tesouro se perde; na
+  // parede, o alvo desmorona PARA FORA — quem está cavando encostado
+  // toma o desabamento (15, com o piso de 1 do tutorial).
+  if (site.collapse >= 100) {
+    const surface = site.surface;
+    let damage = 0;
+    if (surface === 'wall') damage = hurtPlayer(state, COLLAPSE_WALL_DAMAGE);
+    events.push({ type: 'mg-collapse', surface, damage });
+    closeSite(state, cell);
+    return events;
+  }
+  return events;
+}
+
 // ---- Passo de simulação ----
-// input: { moveX, moveY, digPressed, swingPressed, interactPressed } —
-// eixos em -1..1; os três *Pressed são a BORDA do aperto (true só no
-// passo do aperto): Espaço = cavar (toggle), Ctrl direito = golpear,
-// Enter = interagir. Retorna a lista de eventos gerados neste passo.
+// input: { moveX, moveY, digPressed, swingPressed, interactPressed,
+// elixir } — eixos em -1..1; os três *Pressed são a BORDA do aperto
+// (true só no passo do aperto): Espaço = cavar (toggle), Ctrl
+// direito = golpear, Enter = interagir. elixir é o nome do elixir
+// cuja tecla (1/2/3) foi apertada neste passo, ou null. Retorna a
+// lista de eventos gerados neste passo.
 export function update(state, input, dt) {
   const events = [];
   const { player, grid } = state;
   if (state.complete) return events; // nível concluído: o mundo para.
+  // Minigame aberto: o mundo PAUSA — quem avança é o minigame, pelas
+  // funções minigameMove/minigameDig/minigameAbandon, chamadas pelo
+  // controlador. Nem o relógio anda: zona nenhuma expira enquanto o
+  // Buscador está debruçado no sítio.
+  if (state.minigame) return events;
   state.time += dt;
 
   if (player.bumpTimer > 0) player.bumpTimer -= dt;
   if (player.swingTimer > 0) player.swingTimer -= dt;
   player.sinceSpend += dt;
+
+  // --- Elixires (teclas 1/2/3): beber é decisão, não remédio ---
+  // Um aperto bebe SE houver o elixir e o efeito dele não estiver
+  // ativo: contar com o efeito já rodando não gasta outro. O fim de
+  // cada efeito é anunciado uma vez (elixir-expired).
+  if (input.elixir) {
+    const t = input.elixir;
+    if (effectActive(state, t)) {
+      events.push({ type: 'elixir-refused', elixir: t, reason: 'active' });
+    } else if (state.elixirs[t] <= 0) {
+      events.push({ type: 'elixir-refused', elixir: t, reason: 'none' });
+    } else {
+      state.elixirs[t] -= 1;
+      state.effects[t] = state.time + ELIXIR_DURATION;
+      events.push({ type: 'elixir-drank', elixir: t });
+    }
+  }
+  for (const t of ['salamander', 'bear', 'horse']) {
+    if (state.effects[t] > 0 && state.time >= state.effects[t]) {
+      state.effects[t] = 0;
+      events.push({ type: 'elixir-expired', elixir: t });
+    }
+  }
 
   // --- Escavação: aperta para começar, aperta para parar (toggle) ---
   // Decisão do designer por acessibilidade: segurar o Espaço inunda o
@@ -378,19 +1025,43 @@ export function update(state, input, dt) {
     events.push({ type: 'dig-canceled' });
   }
 
-  // Começar: um aperto, parado sobre terra por cavar, com energia e
-  // sem exaustão. (Se o aperto serviu para cancelar, não recomeça no
-  // mesmo passo.)
-  if (!player.digging && !canceledDig && input.digPressed) {
-    if (
-      !player.exhausted &&
-      player.energy > 0 &&
-      hereCell &&
-      hereCell.type === 'diggable'
-    ) {
-      player.digging = { col: here.col, row: here.row };
+  // Começar: um aperto, com energia e sem exaustão. (Se o aperto
+  // serviu para cancelar, não recomeça no mesmo passo.) O ALVO da
+  // escavação, por prioridade (o padrão do documento de design:
+  // havendo chão escavável sob os pés, ele ganha; senão, a rocha):
+  // 1. um SÍTIO aberto e não resolvido sob os pés — o Espaço reentra
+  //    no minigame dele, sem cavar de novo;
+  // 2. o CHÃO escavável sob os pés (a escavação da Fatia 1);
+  // 3. a ROCHA à frente dentro de OBJECT_REACH — o mesmo verbo
+  //    (Espaço em toggle) cavando a face da parede, encostado nela;
+  //    sítio aberto na rocha também reentra no minigame.
+  // Célula CONGELADA (gelo) não cava sem o efeito do urso ativo:
+  // o aperto é recusado com evento próprio, uma vez por aperto.
+  if (!player.digging && !canceledDig && input.digPressed && !player.exhausted && player.energy > 0) {
+    const startDig = (col, row) => {
+      player.digging = { col, row };
       player.digAccum = 0;
-      events.push({ type: 'dig-started', cell: { col: here.col, row: here.row } });
+      events.push({ type: 'dig-started', cell: { col, row } });
+    };
+    const refuseFrozen = (col, row) => {
+      events.push({ type: 'dig-frozen', cell: { col, row } });
+    };
+    if (hereCell && hereCell.site && !hereCell.siteResolved) {
+      enterMinigame(state, events, hereCell, here.col, here.row);
+    } else if (hereCell && hereCell.type === 'diggable') {
+      if (isFrozen(state, hereCell) && !effectActive(state, 'bear')) refuseFrozen(here.col, here.row);
+      else startDig(here.col, here.row);
+    } else {
+      const rock = findRockTarget(state);
+      if (rock) {
+        if (rock.cell.site && !rock.cell.siteResolved) {
+          enterMinigame(state, events, rock.cell, rock.col, rock.row);
+        } else if (isFrozen(state, rock.cell) && !effectActive(state, 'bear')) {
+          refuseFrozen(rock.col, rock.row);
+        } else {
+          startDig(rock.col, rock.row);
+        }
+      }
     }
   }
 
@@ -408,7 +1079,7 @@ export function update(state, input, dt) {
       player.digAccum -= DIG_TICK_INTERVAL;
       events.push({
         type: 'dig-tick',
-        progress: 1 - Math.max(0, cell.hardness) / HARDNESS,
+        progress: 1 - Math.max(0, cell.hardness) / cell.maxHardness,
         cell: { col, row },
       });
     }
@@ -416,14 +1087,7 @@ export function update(state, input, dt) {
       cell.hardness = 0;
       player.digging = null;
       player.digAccum = 0;
-      const wasExit = cell.isExit;
-      cell.type = wasExit ? 'exit' : 'dug';
-      events.push({ type: 'block-break', cell: { col, row }, wasExit });
-      if (wasExit) {
-        state.exit.revealed = true;
-        state.exit.armed = false; // só arma depois que o jogador sair dela
-        events.push({ type: 'exit-revealed' });
-      }
+      resolveDig(state, events, cell, col, row);
     }
     if (player.energy <= 0 && !player.exhausted) {
       player.exhausted = true;
@@ -459,8 +1123,8 @@ export function update(state, input, dt) {
       // mais próximo na varredura fica.
       let target = null;
       let targetDist = Infinity;
-      for (let row = 0; row < ROWS; row++) {
-        for (let col = 0; col < COLS; col++) {
+      for (let row = 0; row < grid.length; row++) {
+        for (let col = 0; col < grid[0].length; col++) {
           const cell = grid[row][col];
           if (!BREAKABLE_TYPES.has(cell.type)) continue;
           const d = Math.hypot(player.x - (col + 0.5) * CELL, player.y - (row + 0.5) * CELL);
@@ -523,8 +1187,8 @@ export function update(state, input, dt) {
     if (!state.complete) {
       let best = null;
       let bestDist = Infinity;
-      for (let row = 0; row < ROWS; row++) {
-        for (let col = 0; col < COLS; col++) {
+      for (let row = 0; row < grid.length; row++) {
+        for (let col = 0; col < grid[0].length; col++) {
           const cell = grid[row][col];
           if (cell.type !== 'chest') continue;
           const d = Math.hypot(player.x - (col + 0.5) * CELL, player.y - (row + 0.5) * CELL);
@@ -571,8 +1235,8 @@ export function update(state, input, dt) {
       const blockedAt = (x, y) =>
         x - PLAYER_RADIUS < 0 ||
         y - PLAYER_RADIUS < 0 ||
-        x + PLAYER_RADIUS > WORLD_WIDTH ||
-        y + PLAYER_RADIUS > WORLD_HEIGHT ||
+        x + PLAYER_RADIUS > state.worldW ||
+        y + PLAYER_RADIUS > state.worldH ||
         circleHitsSolid(grid, x, y, PLAYER_RADIUS);
 
       let frac = 1;
@@ -596,8 +1260,8 @@ export function update(state, input, dt) {
           const outOfWorld =
             fullX - PLAYER_RADIUS < 0 ||
             fullY - PLAYER_RADIUS < 0 ||
-            fullX + PLAYER_RADIUS > WORLD_WIDTH ||
-            fullY + PLAYER_RADIUS > WORLD_HEIGHT;
+            fullX + PLAYER_RADIUS > state.worldW ||
+            fullY + PLAYER_RADIUS > state.worldH;
           const blocked = outOfWorld
             ? { type: 'wall', col: -1, row: -1 }
             : blockingCell(grid, fullX, fullY, PLAYER_RADIUS);
@@ -657,6 +1321,140 @@ export function update(state, input, dt) {
     }
   }
 
+  // --- Fatia 3: o mundo continua perigoso depois do disparo ---
+  // Detonações em cadeia agendadas, a onda do tremor andando, as
+  // zonas cobrando por segundo e o frio drenando quem pisa nele.
+  {
+    // Cadeia: a onda do tremor detonou outra armadilha — ela dispara
+    // TREMOR_CHAIN_DELAY depois de a onda a alcançar.
+    for (let i = state.pendingTraps.length - 1; i >= 0; i--) {
+      const pending = state.pendingTraps[i];
+      if (state.time >= pending.at) {
+        state.pendingTraps.splice(i, 1);
+        triggerTrap(state, events, pending.col, pending.row);
+      }
+    }
+
+    // A onda do tremor: uma célula a cada TREMOR_WAVE_STEP, na
+    // ordem horária gravada na criação. Acertar a célula: flash
+    // (tremor-cell), dano se o Buscador estiver nela, REVELAÇÃO do
+    // conteúdo escondido e detonação em cadeia do que for armadilha.
+    for (let wi = state.tremorWaves.length - 1; wi >= 0; wi--) {
+      const wave = state.tremorWaves[wi];
+      while (wave.index < wave.cells.length && state.time >= wave.nextAt) {
+        const target = wave.cells[wave.index];
+        wave.index += 1;
+        wave.nextAt += TREMOR_WAVE_STEP;
+        const cell = cellAt(grid, target.col, target.row);
+        events.push({ type: 'tremor-cell', cell: { col: target.col, row: target.row } });
+        const pCell = cellOf(player.x, player.y);
+        if (pCell.col === target.col && pCell.row === target.row) {
+          const dealt = hurtPlayer(state, TRAP_TREMOR_HIT);
+          events.push({ type: 'tremor-hit', damage: dealt, cell: { col: target.col, row: target.row } });
+        }
+        if (cell && (cell.type === 'diggable' || cell.type === 'rock') && cell.content && !cell.revealed) {
+          cell.revealed = true;
+          const summary = contentSummary(cell.content);
+          if (summary) {
+            events.push({
+              type: 'tremor-reveal',
+              content: summary,
+              cell: { col: target.col, row: target.row },
+              dir: directionName(pCell.col, pCell.row, target.col, target.row),
+            });
+          }
+        }
+        if (
+          cell && cell.content && cell.content.type === 'trap' &&
+          !cell.content.triggered && !cell.content.chainQueued
+        ) {
+          cell.content.chainQueued = true;
+          state.pendingTraps.push({ at: state.time + TREMOR_CHAIN_DELAY, col: target.col, row: target.row });
+        }
+      }
+      if (wave.index >= wave.cells.length) state.tremorWaves.splice(wi, 1);
+    }
+
+    // Zonas (fogo e veneno): expiram no relógio; a de fogo, na
+    // metade da vida, QUEIMA o conteúdo do que ainda estiver por
+    // cavar dentro dela — em silêncio, salvo o que o tremor já
+    // tinha revelado (aí a perda se anuncia: era patrimônio sabido).
+    const pCellNow = cellOf(player.x, player.y);
+    let inFire = false;
+    let inPoison = false;
+    for (let zi = state.zones.length - 1; zi >= 0; zi--) {
+      const zone = state.zones[zi];
+      if (state.time >= zone.expiresAt) {
+        state.zones.splice(zi, 1);
+        events.push({ type: 'zone-ended', kind: zone.kind });
+        continue;
+      }
+      if (zone.kind === 'fire' && !zone.burned && state.time >= zone.burnAt) {
+        zone.burned = true;
+        for (const zc of zone.cells) {
+          const zCell = cellAt(grid, zc.col, zc.row);
+          if (!zCell || (zCell.type !== 'diggable' && zCell.type !== 'rock') || !zCell.content) continue;
+          if (zCell.revealed) {
+            const summary = contentSummary(zCell.content);
+            if (summary) {
+              events.push({
+                type: 'content-burned',
+                content: summary,
+                cell: { col: zc.col, row: zc.row },
+                dir: directionName(pCellNow.col, pCellNow.row, zc.col, zc.row),
+              });
+            }
+          }
+          zCell.content = null;
+        }
+      }
+      const inside = zone.cells.some((zc) => zc.col === pCellNow.col && zc.row === pCellNow.row);
+      if (inside) {
+        if (zone.kind === 'fire') inFire = true;
+        else inPoison = true;
+      }
+    }
+    // O preço de ficar: fogo cobra vida (a salamandra anula), veneno
+    // cobra vida (o cavalo anula). O dano fracionado acumula e cai
+    // em pontos inteiros, um evento por ponto.
+    if (inFire && !effectActive(state, 'salamander')) {
+      state.zoneAccum.fire += FIRE_ZONE_DPS * dt;
+      while (state.zoneAccum.fire >= 1) {
+        state.zoneAccum.fire -= 1;
+        const dealt = hurtPlayer(state, 1);
+        if (dealt > 0) events.push({ type: 'zone-damage', cause: 'fire', amount: dealt });
+      }
+    } else {
+      state.zoneAccum.fire = 0;
+    }
+    if (inPoison && !effectActive(state, 'horse')) {
+      state.zoneAccum.poison += POISON_ZONE_DPS * dt;
+      while (state.zoneAccum.poison >= 1) {
+        state.zoneAccum.poison -= 1;
+        const dealt = hurtPlayer(state, 1);
+        if (dealt > 0) events.push({ type: 'zone-damage', cause: 'poison', amount: dealt });
+      }
+    } else {
+      state.zoneAccum.poison = 0;
+    }
+
+    // O frio: pisar em célula congelada drena energia (o efeito do
+    // urso anula) — e drenar até o fim exaure como qualquer gasto.
+    const underCell = cellAt(grid, pCellNow.col, pCellNow.row);
+    if (underCell && isFrozen(state, underCell) && !effectActive(state, 'bear')) {
+      player.energy = Math.max(0, player.energy - ICE_ENERGY_DPS * dt);
+      player.sinceSpend = 0;
+      if (player.energy <= 0 && !player.exhausted) {
+        player.exhausted = true;
+        if (player.digging) {
+          player.digging = null;
+          player.digAccum = 0;
+        }
+        events.push({ type: 'exhausted' });
+      }
+    }
+  }
+
   // --- Energia: descansa, volta; exausto só sai do chão aos 30 ---
   if (!digging && player.sinceSpend >= REGEN_DELAY && player.energy < ENERGY_MAX) {
     player.energy = Math.min(ENERGY_MAX, player.energy + ENERGY_REGEN * dt);
@@ -684,8 +1482,8 @@ export function update(state, input, dt) {
   // sozinho no passo seguinte.
   {
     const inView = [];
-    for (let row = 0; row < ROWS; row++) {
-      for (let col = 0; col < COLS; col++) {
+    for (let row = 0; row < grid.length; row++) {
+      for (let col = 0; col < grid[0].length; col++) {
         const cell = grid[row][col];
         if (!INTERACTIVE_TYPES.has(cell.type)) continue;
         const cx = (col + 0.5) * CELL;
@@ -764,7 +1562,7 @@ export function update(state, input, dt) {
 // (isDoor). Fora do mundo conta como parede, como no isSolid. Objeto
 // (caixa, barril, baú) NÃO entra aqui de propósito: ver a regra no
 // comentário do scanner.
-const WALL_FLANK_TYPES = new Set(['wall', 'breakable']);
+const WALL_FLANK_TYPES = new Set(['wall', 'breakable', 'rock']);
 function isWallFlank(grid, col, row) {
   const cell = cellAt(grid, col, row);
   return !cell || WALL_FLANK_TYPES.has(cell.type) || cell.isDoor;
@@ -773,8 +1571,8 @@ function isWallFlank(grid, col, row) {
 export function scanPassagePoints(state) {
   const { player, grid } = state;
   const points = [];
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
+  for (let row = 0; row < grid.length; row++) {
+    for (let col = 0; col < grid[0].length; col++) {
       if (isSolid(grid, col, row)) continue; // a brecha é uma célula livre
       const cx = (col + 0.5) * CELL;
       const cy = (row + 0.5) * CELL;
