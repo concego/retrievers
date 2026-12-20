@@ -298,7 +298,7 @@ function systemsBase(cols, rows) {
     // nos mapas sem combate; a chave da porta no bolso do Buscador;
     // e a morte em combate (só o combate zera a vida — ver
     // hurtPlayerCombat). Nos mapas 1–3 os três nascem inertes.
-    enemy: null, // { x, y, hp, alive, phase, phaseTimer, contactTimer, stepAccum }
+    enemy: null, // { x, y, hp, alive, awake, phase, phaseTimer, contactTimer, stepAccum }
     hasKey: false,
     dead: false,
     // Rochas escaváveis dentro do campo de visão NESTE passo:
@@ -566,10 +566,13 @@ function createLevel3State() {
 //    guardião guarda a armadilha de VENENO — cavou, a área fica
 //    tóxica por 20s bem na boca da sala. O elixir do cavalo achado
 //    na entrada é a ferramenta; esperar o ar clarear é a outra.
-// 6. A SALA DO GUARDIÃO (leste, sul): o SLIME GRANDE espera no
-//    fundo — e lá dentro estão o BAÚ (com A CHAVE, não moedas) e a
-//    PORTA DE SAÍDA TRANCADA. Combate, interação e saída trancada,
-//    juntos: matar o guardião, abrir o baú, destrancar a porta.
+// 6. A SALA DO GUARDIÃO (leste, sul): o SLIME GRANDE espera
+//    COLADO NO BAÚ — o posto dele é a célula ao lado do baú, para
+//    o baú não ser saqueado sem enfrentá-lo (apresentação do
+//    guardião, 20/12/2026). Lá dentro estão o BAÚ (com A CHAVE,
+//    não moedas) e a PORTA DE SAÍDA TRANCADA. Combate, interação
+//    e saída trancada, juntos: matar o guardião, abrir o baú,
+//    destrancar a porta.
 // A porta nasce TRANCADA (exit.locked): o Enter ao lado dela sem a
 // chave só ouve a trava (evento 'door-locked'); com a chave, o
 // Enter destranca e conclui (evento 'door-unlocked'). A vida e a
@@ -579,7 +582,7 @@ const LEVEL4 = {
   spawn: { x: 3, y: 7 }, // centro da célula (1,3), faixa de entrada
   facing: { x: 1, y: 0 },
   exit: { col: 14, row: 9 }, // a porta trancada, na sala do guardião
-  slime: { col: 13, row: 9 }, // o guardião, no fundo da sala dele
+  slime: { col: 12, row: 10 }, // o guardião, COLADO no baú: sem enfrentá-lo, sem chave
   walls: [
     // Muro A (coluna 5), exceto a quebrável (linha 5) e a passagem (linha 9):
     ...[1, 2, 3, 4, 6, 7, 8, 10].map((row) => ({ col: 5, row })),
@@ -683,13 +686,14 @@ function createLevel4State() {
     },
     player: createPlayer(LEVEL4.spawn, LEVEL4.facing),
     // O guardião: o slime grande da arena, na escala da mina —
-    // nasce dormindo no fundo da sala dele e acorda quando o
+    // nasce dormindo COLADO no baú da sala dele e acorda quando o
     // Buscador entra no alcance da vista dele (SLIME_SIGHT_RANGE).
     enemy: {
       x: slimePos.x,
       y: slimePos.y,
       hp: SLIME_MAX_HP,
       alive: true,
+      awake: false,
       phase: 'pause',
       phaseTimer: SLIME_PAUSE_TIME,
       contactTimer: 0,
@@ -1280,7 +1284,9 @@ export function minigameDig(state) {
 // Duas diferenças de integração, nenhuma de comportamento:
 // - o guardião DORME até o Buscador entrar no alcance da vista
 //   dele (SLIME_SIGHT_RANGE): ele guarda a sala do fundo, não o
-//   mapa inteiro — longe dele, o ciclo nem roda;
+//   mapa inteiro — longe dele, o ciclo nem roda; a primeira
+//   entrada no alcance é o DESPERTAR ('enemy-woke', uma vez só),
+//   e é ela que levanta a música da luta no controlador;
 // - o corpo dele é um círculo no mundo da mina: o avanço respeita
 //   a colisão das células sólidas (anda-até-encostar, com a saída
 //   por um eixo só quando o vetor cheio bate — o slime espreme
@@ -1302,6 +1308,16 @@ function updateEnemy(state, events, dt) {
 
   const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
   if (dist <= SLIME_SIGHT_RANGE) {
+    // O DESPERTAR: a primeira entrada no alcance da vista levanta
+    // a bandeira e sai em evento UMA vez ('enemy-woke') — é ele
+    // que o controlador usa para trocar a música para o tema da
+    // LUTA (a boss fight do designer). Acordou, ficou acordado:
+    // sair do alcance pausa o ciclo, mas não "desacorda" o
+    // guardião — a luta só acaba quando um dos dois cai.
+    if (!enemy.awake) {
+      enemy.awake = true;
+      events.push({ type: 'enemy-woke', x: enemy.x, y: enemy.y });
+    }
     enemy.phaseTimer -= dt;
     if (enemy.phaseTimer <= 0) {
       if (enemy.phase === 'pause') {
