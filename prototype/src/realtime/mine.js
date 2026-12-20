@@ -13,6 +13,7 @@ import {
   minigameDig,
   minigameAbandon,
   sitePointDesc,
+  cellToWorld,
   CELL,
   PLAYER_RADIUS,
   BREAKABLE_HP,
@@ -39,9 +40,12 @@ let level = 1;
 let state = createMineState(level);
 // A primeira quebra do nível 2 rende uma fala do Armando — uma vez só.
 let firstBreakDone = false;
-// O aviso "você chegou à porta" do mapa 2: uma vez por nível, na
-// primeira vez que o jogador entra no alcance do Enter da porta.
-let doorAnnounced = false;
+// O aviso "você chegou à porta": dispara a CADA entrada no
+// alcance do Enter da porta (correção A, 19/12/2026 — a mesma
+// regra dos anúncios de proximidade da simulação: anunciar uma
+// vez só estava errado). doorInReach é o estado "está dentro
+// agora"; o rearme é sair além de OBJECT_REACH + 0.3 (histerese).
+let doorInReach = false;
 const input = createInput(window);
 const audio = createAudio();
 
@@ -148,8 +152,7 @@ const OBJECT_COLORS = {
 };
 
 function spawnDebris(ev) {
-  const cx = (ev.cell.col + 0.5) * CELL;
-  const cy = (ev.cell.row + 0.5) * CELL;
+  const { x: cx, y: cy } = cellToWorld(ev.cell.col, ev.cell.row);
   const color = OBJECT_COLORS[ev.kind] || '#999';
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2 + Math.random() * 0.6;
@@ -190,7 +193,7 @@ function loadLevel(next) {
   debris = [];
   chestPops = {};
   firstBreakDone = false;
-  doorAnnounced = false;
+  doorInReach = false;
   digWasHeld = false;
   swingWasHeld = false;
   interactWasHeld = false;
@@ -279,7 +282,7 @@ function handleEvents(events) {
       case 'chest-opened':
         // A tampa salta por um instante antes de assentar aberta.
         chestPops[`${ev.cell.col},${ev.cell.row}`] = CHEST_POP_TIME;
-        audio.chestOpened();
+        audio.chestOpened(cellToWorld(ev.cell.col, ev.cell.row));
         announce(`Você abriu o baú e achou ${ev.coins} moedas.`, true);
         break;
       case 'level-complete':
@@ -443,21 +446,24 @@ function handleEvents(events) {
         audio.diggableCue();
         break;
       case 'near-object':
-        // O objeto entrou no CAMPO DE VISÃO: o toque suave do
-        // material avisa que tem algo ali e, sendo a primeira vez
-        // com aquele objeto, o nome dele é anunciado. Depois disso,
-        // quem o mantém presente é o bip repetido dele (no laço).
-        audio.objectCue(ev.kind);
+        // O objeto ENTROU no campo de visão: o toque suave do
+        // material — ESPACIALIZADO na posição dele (correção A:
+        // o primeiro som já aponta para o objeto) — avisa que tem
+        // algo ali, e o nome dele é anunciado. O evento dispara a
+        // cada entrada no raio (a simulação rearma na saída), e
+        // quem mantém o objeto presente em vista é o bip repetido
+        // dele (no laço).
+        audio.objectCue(ev.kind, cellToWorld(ev.col, ev.row));
         if (ev.firstTime && OBJECT_NAMES[ev.kind]) announce(OBJECT_NAMES[ev.kind]);
         break;
       case 'near-rock':
         // A ROCHA escavável entrou no campo de visão (correção do
         // designer: ela não tinha indicação sonora nenhuma — só o
-        // chão tinha). O toque suave dela soa e o nome é anunciado
-        // UMA vez por aproximação: sair do campo de visão e voltar
-        // anuncia de novo. Quem a mantém presente em vista é o bip
-        // repetido dela, no laço — como os objetos.
-        audio.rockCue();
+        // chão tinha). O toque suave dela soa ESPACIALIZADO na
+        // posição dela e o nome é anunciado — a cada entrada no
+        // raio, como os objetos. Quem a mantém presente em vista é
+        // o bip repetido dela, no laço.
+        audio.rockCue(cellToWorld(ev.col, ev.row));
         announce('Rocha escavável.');
         break;
       case 'wall-bump': {
@@ -940,8 +946,9 @@ function zoneCenter(zone) {
   let x = 0;
   let y = 0;
   for (const c of zone.cells) {
-    x += (c.col + 0.5) * CELL;
-    y += (c.row + 0.5) * CELL;
+    const w = cellToWorld(c.col, c.row);
+    x += w.x;
+    y += w.y;
   }
   return { x: x / zone.cells.length, y: y / zone.cells.length };
 }
@@ -1026,20 +1033,22 @@ function frame(now) {
 
   audio.setListener(state.player);
 
-  // Aviso da PORTA do mapa 2: a porta é sólida e não se abre pisando
-  // — quem abre é o Enter, ao lado dela. Na PRIMEIRA vez que o
+  // Aviso da PORTA (mapas 2 e 3): a porta é sólida e não se abre
+  // pisando — quem abre é o Enter, ao lado dela. TODA vez que o
   // jogador entra no alcance do Enter (OBJECT_REACH do centro da
-  // porta), o jogo avisa uma vez por nível; depois disso, quem fala
-  // é o farol e o toque na porta. Informação de interface, anúncio
-  // comum como os outros.
-  if (level >= 2 && !doorAnnounced && !state.complete) {
-    const doorDist = Math.hypot(
-      state.player.x - (state.exit.col + 0.5) * CELL,
-      state.player.y - (state.exit.row + 0.5) * CELL
-    );
-    if (doorDist <= OBJECT_REACH) {
-      doorAnnounced = true;
+  // porta), o jogo avisa (correção A, 19/12/2026: era uma vez por
+  // nível; anunciar a cada entrada é a regra nova de todos os
+  // anúncios de proximidade). O rearme é sair além de
+  // OBJECT_REACH + 0.3 (histerese, para a borda não piscar).
+  // Informação de interface, anúncio comum como os outros.
+  if (level >= 2 && !state.complete) {
+    const doorPos = cellToWorld(state.exit.col, state.exit.row);
+    const doorDist = Math.hypot(state.player.x - doorPos.x, state.player.y - doorPos.y);
+    if (doorDist <= OBJECT_REACH && !doorInReach) {
+      doorInReach = true;
       announce('Você chegou à porta de saída. Aperte Enter para abrir.');
+    } else if (doorDist > OBJECT_REACH + 0.3) {
+      doorInReach = false;
     }
   }
 
@@ -1055,7 +1064,7 @@ function frame(now) {
     if (beaconTimer >= BEACON_INTERVAL) {
       beaconTimer = 0;
       audio.beaconCue(
-        { x: (state.exit.col + 0.5) * CELL, y: (state.exit.row + 0.5) * CELL },
+        cellToWorld(state.exit.col, state.exit.row),
         state.player
       );
     }

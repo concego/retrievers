@@ -129,15 +129,26 @@ export function createAudio() {
   function setListener(player) {
     if (!ctx || !ready) return;
     const l = ctx.listener;
-    const t = ctx.currentTime;
     // Mundo 2D (x, y) mapeado para (x, 0, y) no espaço de áudio.
+    // A atribuição é DIRETA, sem setTargetAtTime — correção da
+    // auditoria de áudio (rodada A, 19/12/2026): o olhar do
+    // Buscador gira em degraus discretos (a última direção do
+    // movimento), e a suavização exponencial (τ = 0,03, reagendada
+    // a cada quadro) deixava o referencial do ouvinte ATRASADO em
+    // relação ao giro: um bip disparado logo depois de uma virada
+    // soava rotacionado — vindo do lado errado — e só "endireitava"
+    // nos disparos seguintes, com o olhar já parado. É exatamente
+    // o sintoma relatado no playtest ("primeiro tocou à minha
+    // esquerda; depois de encostar, tocou do lado certo"). Com a
+    // atribuição direta, todo som nasce no referencial DESTE
+    // quadro — o mesmo que a simulação usou para gerá-lo.
     if (l.positionX) {
-      l.positionX.setTargetAtTime(player.x, t, 0.03);
-      l.positionY.setTargetAtTime(0, t, 0.03);
-      l.positionZ.setTargetAtTime(player.y, t, 0.03);
-      l.forwardX.setTargetAtTime(player.facing.x, t, 0.03);
-      l.forwardY.setTargetAtTime(0, t, 0.03);
-      l.forwardZ.setTargetAtTime(player.facing.y, t, 0.03);
+      l.positionX.value = player.x;
+      l.positionY.value = 0;
+      l.positionZ.value = player.y;
+      l.forwardX.value = player.facing.x;
+      l.forwardY.value = 0;
+      l.forwardZ.value = player.facing.y;
       l.upX.value = 0;
       l.upY.value = 1;
       l.upZ.value = 0;
@@ -259,12 +270,19 @@ export function createAudio() {
       play('bumpStone');
     },
     // Aviso de proximidade: o MESMO toque do material, baixinho —
-    // "tem algo de madeira/metal/pedra aqui do lado". Quem anuncia o
-    // nome na primeira vez é o controlador; o som só marca presença.
-    objectCue(kind) {
-      if (kind === 'crate' || kind === 'barrel') play('bumpWood', { gain: 0.3 });
-      else if (kind === 'chest' || kind === 'chest-open') play('bumpMetal', { gain: 0.3 });
-      else if (kind === 'breakable') play('bumpStone', { gain: 0.3 });
+    // "tem algo de madeira/metal/pedra aqui do lado". Quem anuncia
+    // o nome é o controlador; o som marca presença — E APONTA:
+    // desde a correção A (19/12/2026) o toque de descoberta é
+    // ESPACIALIZADO na posição do objeto (o controlador passa o
+    // centro da célula via cellToWorld). Antes ele era direto
+    // (centrado), e o primeiro som que o objeto fazia não dizia
+    // para onde olhar — o relato do playtest era "a primeira vez
+    // que o indicador toca, vem do lado errado". Sem posição
+    // (undefined), segue direto, como antes.
+    objectCue(kind, position) {
+      if (kind === 'crate' || kind === 'barrel') play('bumpWood', { gain: 0.3, position });
+      else if (kind === 'chest' || kind === 'chest-open') play('bumpMetal', { gain: 0.3, position });
+      else if (kind === 'breakable') play('bumpStone', { gain: 0.3, position });
     },
     // Bip repetido dos objetos em vista: enquanto um objeto
     // interativo está dentro do campo de visão (VIEW_RADIUS = 6.0 em
@@ -322,8 +340,11 @@ export function createAudio() {
     // genérica da interface; a receita de rangido/creak morreu —
     // soava a vara de pesca, nas palavras do designer).
     // Toca como som de mundo, direto, sem a camada de UI.
-    chestOpened() {
-      play('chestOpen');
+    chestOpened(position) {
+      // Espacializado no baú (correção A, 19/12/2026): abrir o baú
+      // soava centrado, embora o baú tenha posição conhecida — o
+      // som nasce onde a tampa salta, como o toque e os bips dele.
+      play('chestOpen', { position });
     },
     // A saída do mapa 2 é uma PORTA: pisar nela é abri-la —
     // trava, o giro da folha e o peso dela assentando, som de
@@ -379,13 +400,15 @@ export function createAudio() {
     },
     // ---- Correção pós-playtest da Fatia 3 ----
     // A ROCHA escavável entra na MESMA língua dos objetos: ela se
-    // anuncia ao entrar no campo de visão (a descoberta, suave),
-    // repete o toque enquanto estiver em vista (o bip espacializado
-    // com o ganho caindo pela distância, como o objectBeacon) e
-    // responde ao ENCOSTO com o toque cheio — pedra que cava não
-    // soa como a batida surda da parede comum.
-    rockCue() {
-      play('rockCue', { gain: 0.35 });
+    // anuncia ao entrar no campo de visão (a descoberta, suave —
+    // desde a correção A, ESPACIALIZADA na posição dela, como o
+    // objectCue: o primeiro som já aponta para a rocha), repete o
+    // toque enquanto estiver em vista (o bip espacializado com o
+    // ganho caindo pela distância, como o objectBeacon) e responde
+    // ao ENCOSTO com o toque cheio — pedra que cava não soa como a
+    // batida surda da parede comum.
+    rockCue(position) {
+      play('rockCue', { gain: 0.35, position });
     },
     rockBump() {
       play('rockCue', { gain: 0.95 });
