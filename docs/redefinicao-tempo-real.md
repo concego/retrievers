@@ -886,6 +886,83 @@ pessoa. Por isso um boot pode detectar diferente do anterior
 nunca escolheu acompanha; e por isso a escolha salva, quando
 existe, é a única coisa estável entre boots.
 
+## Tela inicial, menus e os três temas (implementado em 20/12/2026)
+
+**Os temas novos** — compostos no Genny para este jogo a partir
+de três candidatos que o designer ouviu e aprovou ("gostei dos
+3, sem exagero"). A atribuição é DELE:
+
+- **B (jornada, Sol maior, 138 BPM) → o tema do TÍTULO**
+  (`title-theme.wav`): toca na tela inicial.
+- **A (heroico, Dó maior, 124 BPM) → o tema da GUILDA**
+  (`guild-theme.wav`): ativo guardado, uso na fatia da guilda.
+- **C (varredura, Ré maior, 120 BPM) → o tema das BOAS-VINDAS**
+  (`welcome-theme.wav`): a conversa inicial com o Armando e o
+  pessoal da guilda, logo após a criação de personagem — fatia
+  futura; o ativo fica guardado com a atribuição registrada.
+
+As receitas (specs do Genny) moram em `prototype/audio/specs/`
+(`title-theme.json`, `guild-theme.json`, `welcome-theme.json`,
+com o campo `out` já apontando para o nome final) e os WAVs em
+`prototype/public/audio/`. Nesta fatia, só o tema do título é
+LIGADO; A e C entram como ativos + atribuição documentada.
+
+**O canal de música virou canal de FAIXAS:** uma faixa em loop
+por vez, com troca em **corte seco** na fronteira (a fonte velha
+para, a nova nasce — sem crossfade, como os jogos da época).
+Dentro da mesma faixa, a regra do porte segue intacta: presença
+contínua, sem reinício nas transições de fase, sem parada em
+diálogo/minigame, volume pelo ganho do canal. As fronteiras:
+menus → `titleTheme`; entrar no jogo → `levelTheme`.
+
+**A estrutura de telas** (o fluxo de uma página do jogo antigo,
+agora no `mine.html`/`mine.js` em tempo real):
+
+- O jogo **nasce na TELA INICIAL**: "Os Buscadores / Retrievers",
+  eyebrow da Euconcegojogar e o menu de botões — **Novo jogo,
+  Carregar (DESLIGADO), Opções, Créditos, Sair**. Nos menus, o
+  mundo NÃO roda: nenhuma fase está carregada e o laço nem
+  consome entrada.
+- Os controles são **elementos nativos** (botões, sliders, caixas
+  de marcar) com foco visível e pouso de foco no primeiro
+  controle de cada tela: quem lê os menus é o próprio leitor de
+  telas, pela semântica dele. Sons de interface: ui-move a cada
+  mudança de foco, ui-confirm a cada ativação. O tema do título
+  nasce no primeiro gesto e fica em loop nos menus.
+- **Carregar nasce desligado de propósito**: o save em tempo
+  real é um item posterior da fila de portes — o botão existe,
+  é impossível de ativar e NÃO finge um carregamento.
+- **Novo jogo** é a ENTRADA ÚNICA (`startNewGame()`): troca a
+  faixa para o tema das fases e carrega o mapa 1. A **criação de
+  personagem entra nesse gancho** na próxima fatia (menu →
+  criação → `startNewGame`).
+- **Opções** (do menu, com Voltar) tem as duas seções: **Áudio**
+  — os sliders de volume de música e de efeitos, ligados na API
+  de preferências (aplicam no ganho na hora e persistem); e
+  **Acessibilidade** — os interruptores de dicas sonoras e de
+  leitor de telas, ligados na API de acessibilidade (aplicam na
+  hora e persistem pelos setters). É o menu que o designer
+  especificou ("Opções → Acessibilidade"): a tela que a fatia
+  anterior deixou pronta por dentro agora existe por fora. A
+  sincronização é na abertura — e, se a detecção do boot resolver
+  com as opções abertas, os interruptores se sincronizam de novo.
+- **Créditos**: o conteúdo do jogo antigo (equipe
+  Euconcegojogar, Genny de Oriol Gómez Sentís, Arcadelux de Riad
+  Assoum) mais a linha dos três temas compostos com Genny para
+  este jogo. Voltar retorna ao menu.
+- **Sair**: com a ponte do Tauri, pede o fechamento da janela
+  pela ponte; sem ponte (navegador puro) ou com a ponte
+  recusando, cai na **tela de saída** — o estado honesto do jogo
+  antigo: "você pode fechar esta janela para sair". Nada de
+  fingir um fechamento que não houve.
+- A **detecção de acessibilidade** continua resolvendo no boot,
+  ANTES de qualquer uso do menu: os valores efetivos valem
+  também nos menus (com o leitor desligado, o anunciador cala em
+  toda parte; a leitura que o leitor faz dos botões é dele e não
+  passa pelo interruptor, como desenhado).
+- A tela em-jogo **não mudou**: só o jogo (canvas e caixa de
+  diálogo), sem parede de instruções.
+
 ## Pendentes (só implementação — o design fechou)
 
 - A CAMADA VISUAL é parte do jogo, não enfeite: os círculos da arena
