@@ -13,6 +13,30 @@ escavável. A mina é um espaço aberto com áreas de terra escavável
 espalhadas pelo chão; a saída está enterrada numa dessas áreas.
 Sem inimigos e sem armadilhas por enquanto — é a aula de escavação.
 
+## A tela inicial e as opções
+
+O jogo abre na TELA INICIAL — "Os Buscadores / Retrievers" — com
+o menu: **Novo jogo**, **Carregar**, **Opções**, **Créditos** e
+**Sair**. Tudo é botão de verdade: Tab e as setas do leitor
+navegam, mudar de foco faz um tique suave, ativar faz o tique de
+confirmação, e o TEMA DO TÍTULO (composto no Genny para este
+jogo) nasce no primeiro gesto e fica em loop enquanto você está
+nos menus. Entrar no jogo troca a música para o tema das fases,
+em corte seco. O **Carregar** aparece DESLIGADO: o sistema de
+save em tempo real ainda não foi portado, então o botão existe
+mas não pode ser ativado — ele não finge carregar nada. O
+**Sair**, no aplicativo, fecha a janela; no navegador, ele leva
+à tela que avisa que você pode fechar a janela para sair.
+
+As **Opções** têm duas seções. Em **Áudio**, os volumes da
+música e dos efeitos sonoros — os mesmos do jogo antigo (padrões
+35 e 70, guardados entre sessões): mexer aplica na hora. Em
+**Acessibilidade**, os dois interruptores: as **dicas sonoras**
+de orientação e os **anúncios para o leitor de telas** — mexer
+aplica na hora, fica guardado, e pode ser mudado de novo quando
+quiser (ver também "O que os sons dizem", abaixo). O Voltar das
+opções e dos créditos retorna ao menu.
+
 ## Controles
 
 - W, A, S, D ou setas: mover o Buscador (movimento contínuo). Bateu na parede, o passo inteiro para — nada de deslizar pela parede.
@@ -78,8 +102,8 @@ nível.
 
 ## O que os sons dizem
 
-- Música: as fases tocam o tema do jogo antigo em loop, por baixo de tudo — ele não reinicia quando você troca de mapa nem para quando um diálogo ou o minigame abre. Os volumes de música e de efeitos já existem por dentro (os mesmos padrões do jogo antigo: música 35, efeitos 70, guardados entre sessões), mas a TELA de opções para ajustá-los ainda não foi portada — por enquanto, eles só existem no motor.
-- Acessibilidade: o jogo tem dois interruptores por dentro — as DICAS SONORAS (farol da saída, bips de objetos, rochas e passagens e o farfalhar do chão escavável) e os ANÚNCIOS para o leitor de telas. Quem nunca mexeu neles recebe o padrão da DETECÇÃO: se um leitor de telas (NVDA/JAWS) está ativo quando o jogo abre, os dois nascem LIGADOS; se nenhum é detectado, nascem DESLIGADOS. A escolha feita nas opções passa a mandar nos próximos boots, e pode ser mudada de novo a qualquer hora. A TELA de opções (Opções → Acessibilidade) ainda não foi portada — por enquanto, os interruptores vivem no motor, como os volumes.
+- Música: as fases tocam o tema do jogo antigo em loop, por baixo de tudo — ele não reinicia quando você troca de mapa nem para quando um diálogo ou o minigame abre. A tela inicial tem o tema DELA (composto no Genny para este jogo), e a troca entre os temas é um corte seco ao entrar no jogo. Os volumes de música e de efeitos são os do jogo antigo (padrões 35 e 70, guardados entre sessões) e se ajustam na tela de Opções, seção Áudio — mexer aplica na hora.
+- Acessibilidade: o jogo tem dois interruptores — as DICAS SONORAS (farol da saída, bips de objetos, rochas e passagens e o farfalhar do chão escavável) e os ANÚNCIOS para o leitor de telas. Eles moram nas Opções, seção Acessibilidade, e mudar aplica na hora. Quem nunca mexeu neles recebe o padrão da DETECÇÃO: se um leitor de telas (NVDA/JAWS) está ativo quando o jogo abre, os dois nascem LIGADOS; se nenhum é detectado, nascem DESLIGADOS. A escolha feita nas opções passa a mandar nos próximos boots, e pode ser mudada de novo a qualquer hora.
 - Passos: você ouve os seus próprios passos ao andar, e o chão muda o som. Em pedra, o passo é seco; sobre terra escavável, vira um baque surdo de terra fofa; sobre um buraco que você já cavou, o passo fica oco e fundo — dá para saber pelo ouvido onde já trabalhou.
 - Farfalhar de terra: ao pisar numa célula escavável, um farfalhar curto de terra — textura, não é um bip — confirma “este chão cava”, uma vez por entrada na célula. Cavar é só no chão sob os seus pés: as células em volta não respondem, e é esse som que marca a célula certa.
 - Batida surda: você bateu numa parede comum e o passo foi cancelado.
