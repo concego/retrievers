@@ -35,6 +35,7 @@ const FILES = {
   bumpWood: 'bump-wood.wav', // toque em madeira: caixa e barril (Genny: knock wood)
   bumpMetal: 'bump-metal.wav', // toque em metal: o baú (Genny: knock metal)
   bumpStone: 'bump-stone.wav', // baque de pedra abafado: parede rachada (Genny: hit + lowpass)
+  wallScrape: 'wall-scrape.wav', // o ARRASTO do corpo na parede ao deslizar (Genny: ruído rosa filtrado) — o deslize se ouve
   breakCrash: 'break-crash.wav', // a QUEBRA em si: madeira/pedra cedendo de vez (Genny: wood_crack grande)
   chestOpen: 'chest-open.wav', // o baú abrindo: trava, aldrava e toque de madeira (Genny: switch + knocker + knock)
   passageBeep: 'passage-beep.wav', // bip curto do scanner de passagens (Genny: blip 620 Hz)
@@ -603,6 +604,16 @@ export function createAudio() {
     },
     bumpStone() {
       play('bumpStone');
+    },
+    // O arrasto do DESLIZE: o corpo raspando na parede ENQUANTO
+    // avança — nasce no ponto do contato (a simulação mede e o
+    // controlador passa a posição). É som de corpo/movimento, da
+    // família dos passos e da batida: NÃO passa pelo interruptor
+    // soundCues (ele é da camada de dicas de orientação) — sem o
+    // arrasto, o deslize ficaria mudo e a condição do designer
+    // ("deslizou, tem que se ouvir avançando") cairia.
+    wallScrape(position) {
+      play('wallScrape', { gain: 0.32, position });
     },
     // Aviso de proximidade: o MESMO toque do material, baixinho —
     // "tem algo de madeira/metal/pedra aqui do lado". Quem anuncia
