@@ -256,6 +256,12 @@ function systemsBase(cols, rows) {
     pendingTraps: [], // { at, col, row } — detonações em cadeia do tremor
     pickaxeLevel: 1,
     minigame: null, // { col, row, cursor:{c,r} } enquanto o minigame roda
+    // Rochas escaváveis dentro do campo de visão NESTE passo:
+    // [{ col, row, x, y }] — a lista viva paralela à objectsInView,
+    // recalculada a cada update(); é ela que alimenta os bips
+    // repetidos da rocha no controlador, e a TRANSIÇÃO (a rocha que
+    // entra na lista) é o evento 'near-rock'.
+    rocksInView: [],
   };
 }
 
@@ -749,7 +755,21 @@ function resolveDig(state, events, cell, col, row) {
   }
   const wasExit = cell.isExit;
   cell.type = wasExit ? 'exit' : 'dug';
-  events.push({ type: 'block-break', cell: { col, row }, wasExit });
+  // O DESFECHO viaja no evento: é ele que escolhe o SOM da
+  // resolução no controlador (moedas, item, tesouro, vazio...) —
+  // um som por resultado, e a voz só entra quando achou. 'exit'
+  // soa pelo 'exit-revealed'; 'trap', pelo som da própria
+  // armadilha; 'empty' (e conteúdo nulo, dos mapas 1 e 2) soa o
+  // vazio — som sim, anúncio não.
+  let outcome = 'empty';
+  if (wasExit) outcome = 'exit';
+  else if (content) {
+    if (content.type === 'coins') outcome = 'coins';
+    else if (content.type === 'elixir') outcome = 'elixir';
+    else if (content.type === 'trap') outcome = 'trap';
+    else if (content.type === 'site') outcome = 'site-auto';
+  }
+  events.push({ type: 'block-break', cell: { col, row }, wasExit, outcome });
   if (wasExit) {
     state.exit.revealed = true;
     state.exit.armed = false; // só arma depois que o jogador sair dela
@@ -896,6 +916,15 @@ export function minigameDig(state) {
   const key = `${c},${r}`;
   const isTreasure = site.treasure.has(key);
   const layer = site.layers[r][c];
+
+  if (!isTreasure && layer === 0) {
+    // Ponto comum JÁ ABERTO: cavar o vazio não muda NADA — nem
+    // camada, nem desmoronamento vizinho, nem medidor de colapso.
+    // Só o evento do baque oco, para o controlador soar o "aqui
+    // não há mais rocha" e o jogador não insistir no ponto.
+    events.push({ type: 'mg-dig-open', cursor: { c, r } });
+    return events;
+  }
 
   if (isTreasure && layer === 2) {
     // Cavar o tesouro sob a rocha grossa: a camada só afina — e o
@@ -1499,6 +1528,36 @@ export function update(state, input, dt) {
       }
     }
     state.objectsInView = inView;
+  }
+
+  // --- A ROCHA no campo de visão: ela também se anuncia de longe ---
+  // Correção do designer: só o CHÃO escavável tinha aviso sonoro —
+  // a rocha, não; quem joga pelo ouvido não sabia onde ela estava.
+  // A rocha entra na MESMA disciplina dos objetos interativos: a
+  // lista viva state.rocksInView alimenta os bips repetidos dela no
+  // controlador, e a APROXIMAÇÃO dispara 'near-rock' — uma vez por
+  // aproximação: a rocha que SAI do campo de visão rearma o aviso, e
+  // voltar a enxergá-la anuncia de novo (o controlador toca o toque
+  // dela e anuncia "Rocha escavável."). Rocha cavada vira 'dug'
+  // (alcova) e sai da lista sozinha: não é mais escavável.
+  {
+    const prevKeys = new Set(state.rocksInView.map((r) => `${r.col},${r.row}`));
+    const inViewRocks = [];
+    for (let row = 0; row < grid.length; row++) {
+      for (let col = 0; col < grid[0].length; col++) {
+        const cell = grid[row][col];
+        if (cell.type !== 'rock') continue;
+        const cx = (col + 0.5) * CELL;
+        const cy = (row + 0.5) * CELL;
+        const d = Math.hypot(player.x - cx, player.y - cy);
+        if (d > VIEW_RADIUS) continue;
+        inViewRocks.push({ col, row, x: cx, y: cy });
+        if (!prevKeys.has(`${col},${row}`)) {
+          events.push({ type: 'near-rock', col, row });
+        }
+      }
+    }
+    state.rocksInView = inViewRocks;
   }
 
   // --- Saída: revelada ao cavar; conclui ao SAIR dela e pisar de novo ---
