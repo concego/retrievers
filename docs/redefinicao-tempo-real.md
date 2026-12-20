@@ -642,6 +642,12 @@ jogos dos anos 90.
 - Diálogo NUNCA abre durante o minigame de desenterrar: o que
   disparar com o sítio aberto entra na fila e abre quando o
   minigame fechar.
+- A LIÇÃO do primeiro sítio NÃO espera o minigame fechar — ela
+  abre ANTES dele (correção de sequência, 20/12/2026): na
+  descoberta, a entrada no minigame fica segurada até a lição
+  fechar, e nenhum diálogo nasce ao sair do sítio (extração,
+  colapso ou Esc). Ensinar a operar o minigame depois de já
+  tê-lo jogado não ensinava nada.
 - A TELA MOSTRA O JOGO: a página do jogo ficou só com título
   mínimo, canvas, caixa de diálogo e os nós de aria (ocultos). A
   ajuda completa virou documento de referência
@@ -681,14 +687,15 @@ ele olha.
   de objeto, rocha e passagem, sons de inimigo e de zona — na
   mina e na arena, que dividem o mesmo motor de áudio
   (`audio.js`): a mudança é uma só, no `setListener`.
-- A ORDEM dos bips dentro de uma varredura de passagens
-  também é do mapa: sentido HORÁRIO a partir do NORTE
-  (norte → leste → sul → oeste), a mesma venha o último
-  passo de onde vier. Era o último comportamento
+- A ORDEM dos bips de uma sequência de passagens (brechas
+  que alinham no mesmo instante — ver "Passagens — o bip é o
+  ALINHAMENTO") também é do mapa: sentido HORÁRIO a partir
+  do NORTE (norte → leste → sul → oeste), a mesma venha o
+  último passo de onde vier. Era o último comportamento
   informacional relativo ao olhar (a sequência de leitura
   começava do facing); a posição de cada bip continua sendo
   a da brecha. Auditoria completa do `facing` na mina
-  (20/12/2026): fora a ordem da varredura, nada informacional
+  (20/12/2026): fora a ordem da sequência, nada informacional
   dependia do olhar — os anúncios do tremor já nomeiam os
   oito ventos DO MAPA, a onda do tremor já gira em sentido
   horário a partir do norte, e mira do golpe, alvo da rocha,
@@ -711,6 +718,40 @@ ele olha.
   classifica frente/esquerda/direita em relação ao olhar e
   toca pans de UI — página de teste, fora do escopo da
   regra e intocada por ela.
+
+## Passagens — o bip é o ALINHAMENTO (decidido em 20/12/2026)
+
+PASSAGEM continua sendo o que sempre foi: brecha DE VERDADE —
+uma célula livre flanqueada por PAREDES em lados opostos (porta
+no muro, boca de corredor, fresta diagonal), dentro do campo de
+visão e com linha de visão. Objeto NUNCA é flanco, chão aberto
+de sala NÃO é passagem, e o bip nasce NA POSIÇÃO da brecha.
+O que esta decisão muda é QUANDO o bip toca.
+
+- O GATILHO É O ALINHAMENTO: a brecha bipa quando a célula do
+  Buscador entra na MESMA LINHA ou na MESMA COLUNA da brecha
+  (alinhamento de grade) — borda de entrada, UMA vez por
+  entrada. Continuar andando alinhado não repete; o rearme é
+  SAIR do alinhamento (sair da linha E da coluna, ou perder a
+  brecha de vista por raio ou linha de visão) — voltar a
+  alinhar bipa de novo, como em toda entrada.
+- Várias brechas alinhando no MESMO instante (um cruzamento):
+  todas bipam, em sequência rápida, nunca um acorde — na ordem
+  fixa no mapa de sempre (sentido horário a partir do norte).
+- A justificativa do designer, nas palavras dele: "estou
+  andando numa direção e se houverem caminhos disponíveis à
+  medida em que ando, os beeps devem indicar essa possibilidade
+  assim que eu estiver alinhado a essas passagens". Com bip só
+  de PROXIMIDADE, não dá pra saber quando se está apenas PERTO
+  de uma passagem e quando se CHEGOU ao ponto onde dá pra virar
+  nela — a proximidade só diz que existe uma passagem em algum
+  lugar por perto. O bip do alinhamento marca o ponto
+  ACIONÁVEL: "dá pra virar AQUI".
+- O que MORREU aqui: o gatilho anterior — o leque de brechas
+  precisava se firmar em duas avaliações seguidas (estabilidade)
+  e havia um fôlego mínimo entre varreduras. Na prática, ele
+  bipava "um pouco antes" do caminho de verdade, e era essa a
+  confusão que sobrava nos sons de caminho.
 
 ## Pendentes (só implementação — o design fechou)
 
