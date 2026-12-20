@@ -1457,7 +1457,15 @@ function updateEnemy(state, events, dt) {
   // ciclo inteiro para (não desperta, não anda a fase, não pula
   // e NÃO encosta dano nenhum), pelo tempo que o chão sob ele
   // ficar congelado. Descongelou, ele retoma de onde estava.
+  // A TRANSIÇÃO de congelar sai em evento ('enemy-froze', uma
+  // vez por transição): é ela que dá ao instante o seu tique
+  // cristalino no controlador — sem o evento, virar estátua era
+  // silencioso. O DEGELO não emite nada: descongelar não tem som.
+  const wasFrozen = enemy.frozen;
   enemy.frozen = enemyFrozenByGround(state);
+  if (enemy.frozen && !wasFrozen) {
+    events.push({ type: 'enemy-froze', x: enemy.x, y: enemy.y });
+  }
   if (enemy.frozen) return;
   if (enemy.contactTimer > 0) enemy.contactTimer -= dt;
 
