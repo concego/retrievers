@@ -1024,6 +1024,52 @@ agora no `mine.html`/`mine.js` em tempo real):
 - A tela em-jogo **não mudou**: só o jogo (canvas e caixa de
   diálogo), sem parede de instruções.
 
+## Movimento: o DESLIZE por eixos — e o deslize se ouve (20/12/2026)
+
+Decisão do designer, fechando a investigação do "agarra no nada":
+
+- O modelo de movimento do Buscador é o DESLIZE POR EIXOS (a
+  família da slime): tenta o vetor cheio; barrado, resolve por
+  eixos — X a partir da posição, depois Y a partir do resultado —
+  cada avanço com a sua fração livre até ENCOSTAR no bloqueio.
+  Diagonal contra a parede escorrega ao longo dela; de frente numa
+  face reta, para seco. A QUINA arredonda: se nada avançou e o
+  único contato é um VÉRTICE, o passo é projetado na tangente do
+  canto e o corpo contorna a quina. (A investigação mediu a doença
+  do modelo anterior: o vetor único que encurtava até tocar
+  estacionava o círculo tocando o ponto do canto, e o cardinal ao
+  longo da face passava DENTRO do disco de exclusão do canto —
+  140/140 cantos dos mapas 2–4 prendiam; no modelo novo, os mesmos
+  140 atravessam, e a varredura de rotas — 4.104 corridas — não
+  para nenhuma vez com a faixa à frente livre.)
+- CORREÇÃO DE REGISTRO: o "sem deslize" do modelo anterior foi
+  tratado como regra do designer ("bateu na parede, vira e
+  segue") e NUNCA FOI — era um traço da implementação, que o
+  relatório da investigação carimbou como decisão. Nas palavras
+  dele: "eu nunca decidi que o jogador ia andar somente reto;
+  pressionar duas teclas de movimento juntas anda na diagonal
+  naturalmente". Registro corrigido: deslizar é o comportamento
+  esperado, não uma concessão.
+- O DESLIZE SE OUVE (condição do designer para o deslize): "se
+  for pra deslizar, é preciso ter uma indicação sonora de que o
+  personagem continua avançando". A regra sonora do movimento:
+  - ARRASTO ('wall-scrape', receita Genny nova: ruído rosa
+    filtrado, macio): soa enquanto há contato com sólido E avanço
+    real com o vetor cheio barrado — um por distância deslizada
+    (SCRAPE_DISTANCE), nascendo no ponto do contato. É som de
+    corpo/movimento, da família dos passos e da batida: NÃO passa
+    pelo interruptor soundCues (esse é da camada de dicas de
+    orientação) — sem o arrasto, o deslize ficaria mudo.
+  - PASSOS continuam saindo pelo DESLOCAMENTO REAL, deslize
+    incluso: quem desliza ouve o próprio avanço duas vezes — o
+    arrasto e o passo.
+  - A BATIDA ('wall-bump') só existe com o personagem parado POR
+    INTEIRO (deslocamento zero com comando dado). Batida não
+    mente mais: soou, ele parou. (Antes, a batida soava também
+    no avanço parcial contra a parede — inclusive nomeando a
+    célula DIAGONAL ao lado dele enquanto ele agarrava no canto:
+    era esse o "nada" que ele ouvia.)
+
 ## Pendentes (só implementação — o design fechou)
 
 - A CAMADA VISUAL é parte do jogo, não enfeite: os círculos da arena
@@ -1034,3 +1080,34 @@ agora no `mine.html`/`mine.js` em tempo real):
 - (As calibragens finas — exaustão, dano ao item enterrado, colapso
   de parede, raios — nascem com os valores v1 deste documento e se
   ajustam jogando.)
+
+## Placa de runas — recuperada da versão por turnos (registrado em 20/12/2026)
+
+A placa de runas já existia e estava IMPLEMENTADA no jogo por turnos
+(`prototype/src/i18n.js`, `main.js`: `runeLevel`, `runeUses`) — não era
+ideia solta. Faltava neste documento; registrada agora por correção do
+Anderson ("Identificar não faz isso, mas a placa de runas faz").
+
+- É EQUIPAMENTO, com níveis e usos (começa com 1 uso por fase).
+- PASSIVA: depois de escavar, dá a pista de perigo sobre três células —
+  "detecta perigo entre as três analisadas" ou "não detecta perigo".
+  Com a melhoria, informa também QUANTAS das três contêm perigo.
+- ATIVA (tecla P no jogo por turnos): revela e marca o conteúdo das
+  três células, uma vez por fase, sem escavar.
+- Na guilda, runas são o assunto do Felix — é ele quem aprimora a placa
+  e a bússola.
+- REGRA do Anderson (20/12/2026): a placa aponta PERIGO (e a contagem,
+  quando melhorada). Identificar EXATAMENTE qual é a armadilha é um
+  UPGRADE FUTURO da placa — não é o comportamento atual. (O Truque
+  IDENTIFICAR é outra coisa: revela detalhes sobre itens mágicos.)
+- FUNCIONAMENTO EM TEMPO REAL (definido pelo Anderson em 20/12/2026,
+  resolvendo a pergunta do porte): como os pontos de escavação (chão e
+  parede) são em MENOR QUANTIDADE neste jogo, a placa lê os pontos de
+  escavação ADJACENTES ao Buscador — adjacência é absoluta no mapa, e a
+  antiga questão do "relativo ao olhar" some.
+  - Efeito base (passivo): fala de UM dos pontos adjacentes, de forma
+    VAGA (perigo ou não). É vago mesmo — com upgrades, melhora.
+  - ATIVA (P): diz QUAL ponto adjacente foi investigado e O QUE TEM
+    nele — ponto específico, conteúdo revelado.
+  - Identificar exatamente qual é a armadilha segue sendo upgrade
+    futuro da placa (ver a regra acima).
