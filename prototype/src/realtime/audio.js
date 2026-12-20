@@ -71,6 +71,13 @@ const FILES = {
 // A tela de opções em si é um item POSTERIOR da fila de portes:
 // ela vai se ligar nesta API (getPrefs/setMusicVolume/setSfxVolume),
 // sem tocar no miolo de áudio.
+// O MESMO registro guarda os dois interruptores de ACESSIBILIDADE
+// (soundCues e screenReader — ver a seção própria dentro de
+// createAudio): diferente dos volumes, esses campos NASCEM
+// AUSENTES do registro e só são escritos quando a pessoa muda a
+// escolha em Opções → Acessibilidade — a ausência é informação
+// ("nunca escolheu"), e é ela que deixa a detecção de leitor de
+// telas semear o padrão a cada boot.
 const PREFS_KEY = 'miner-roguelike.preferences.v1';
 const DEFAULT_MUSIC_VOLUME = 35;
 const DEFAULT_SFX_VOLUME = 70;
@@ -95,6 +102,48 @@ function loadPrefs() {
 
 const PAN_MAX_DISTANCE = 48; // teto do PannerNode (o dobro da arena)
 
+// ---- Detecção de leitor de telas no anfitrião (Tauri) ----
+// No Windows, NVDA e JAWS ligam a bandeira SPI_GETSCREENREADER do
+// sistema; o anfitrião (prototype/src-tauri) a lê e responde ao
+// comando 'screen_reader_active'. A página pergunta UMA vez, no
+// boot, pela ponte de invoke do Tauri (__TAURI_INTERNALS__ — a
+// mesma que a API oficial usa por baixo dos panos). Sem ponte
+// (navegador puro, ou a suíte headless sem o stub), a resposta é
+// "não detectado". Erro, exceção ou silêncio do anfitrião NUNCA
+// travam o boot nem derrubam a promessa: o pior caso é cair no
+// "não detectado" — e os interruptores seguem mudáveis em Opções
+// → Acessibilidade, quando a tela existir.
+const SR_DETECT_TIMEOUT_MS = 1500; // teto da espera pela resposta do anfitrião
+function detectScreenReaderFromHost() {
+  const internals =
+    (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) || null;
+  if (!internals || typeof internals.invoke !== 'function') {
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (!settled) {
+        settled = true;
+        resolve(value === true);
+      }
+    };
+    const timer = setTimeout(() => finish(false), SR_DETECT_TIMEOUT_MS);
+    // No Node (a suíte), o temporizador não segura o processo aberto.
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    Promise.resolve()
+      .then(() => internals.invoke('screen_reader_active'))
+      .then((value) => {
+        clearTimeout(timer);
+        finish(value);
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        finish(false);
+      });
+  });
+}
+
 export function createAudio() {
   let ctx = null;
   let buffers = {};
@@ -113,6 +162,12 @@ export function createAudio() {
     musicVolume: clampVolume(loadedPrefs.musicVolume),
     sfxVolume: clampVolume(loadedPrefs.sfxVolume),
   };
+  // O registro VIVO das preferências: nasce como cópia do que
+  // estava salvo e é ele que persistPrefs grava (com os volumes
+  // por cima, sempre atuais). Os campos de acessibilidade só
+  // entram nele pela mão dos setters próprios — é assim que a
+  // AUSÊNCIA deles sobrevive a qualquer gravação de volume.
+  const savedRecord = { ...loadedPrefs.saved };
   let sfxMaster = null;
   let musicGain = null;
   let musicSource = null;
@@ -122,11 +177,65 @@ export function createAudio() {
     try {
       localStorage.setItem(
         PREFS_KEY,
-        JSON.stringify({ ...loadedPrefs.saved, musicVolume: prefs.musicVolume, sfxVolume: prefs.sfxVolume })
+        JSON.stringify({ ...savedRecord, musicVolume: prefs.musicVolume, sfxVolume: prefs.sfxVolume })
       );
     } catch {
       // sem armazenamento, o volume vale pela sessão — como no antigo.
     }
+  }
+
+  // ---- Acessibilidade: dicas sonoras e leitor de telas ----
+  // Dois interruptores no MESMO registro das preferências
+  // (decisão do designer, 20/12/2026):
+  // - soundCues (as DICAS SONORAS de orientação): desligado, cala
+  //   SÓ a camada de orientação — farol da saída, bips repetidos e
+  //   toques de descoberta de objetos/rochas, bips de alinhamento
+  //   das passagens e o cue do chão escavável. O resto do mundo
+  //   continua soando: passos, cavar/quebrar/bater, zonas,
+  //   armadilhas, inimigo, baú/porta, tiques de interface e TODOS
+  //   os sons do minigame (lá, o som é o jogo, não dica).
+  // - screenReader (os ANÚNCIOS do jogo): desligado, o aria-live
+  //   não recebe NADA (quem lê o gate é o announce() do
+  //   controlador). A caixa de diálogo continua desenhando na
+  //   tela — o que cala é a voz empurrada, não o texto.
+  // Os campos nascem AUSENTES do registro: ausência = "a pessoa
+  // nunca escolheu". O valor EFETIVO se resolve assim: campo
+  // salvo manda; sem campo salvo, semeia a DETECÇÃO de leitor de
+  // telas do boot — detectou (NVDA/JAWS ativos), os dois LIGADOS;
+  // não detectou, os dois DESLIGADOS. A regra de justiça do
+  // designer: os principais leitores SÃO detectados, então não
+  // detectar é evidência de que não há leitor — padrão desligado.
+  // A semeadura é SÓ NA MEMÓRIA: ela nunca escreve os campos (um
+  // boot seguinte pode detectar diferente, e o padrão acompanha);
+  // campo só é escrito quando a pessoa muda o interruptor
+  // (setSoundCues/setScreenReader) — e, uma vez salvo, é ele que
+  // vale nos boots seguintes, até ser mudado de novo: nada aqui é
+  // pra sempre, Opções → Acessibilidade (fatia futura) muda os
+  // dois a qualquer hora, pela mesma API.
+  const a11ySaved = {
+    soundCues: typeof savedRecord.soundCues === 'boolean' ? savedRecord.soundCues : null,
+    screenReader: typeof savedRecord.screenReader === 'boolean' ? savedRecord.screenReader : null,
+  };
+  let srDetected = false; // a detecção do boot, quando resolve
+  const a11yEffective = { soundCues: false, screenReader: false };
+  function recomputeA11y() {
+    a11yEffective.soundCues = a11ySaved.soundCues !== null ? a11ySaved.soundCues : srDetected;
+    a11yEffective.screenReader = a11ySaved.screenReader !== null ? a11ySaved.screenReader : srDetected;
+  }
+  recomputeA11y();
+  let a11yInitPromise = null;
+  // Pergunta ao anfitrião, uma vez, sem nunca travar o boot:
+  // devolve a promessa dos valores efetivos já resolvidos.
+  function initAccessibility() {
+    if (a11yInitPromise) return a11yInitPromise;
+    a11yInitPromise = detectScreenReaderFromHost()
+      .then((detected) => {
+        srDetected = detected === true;
+        recomputeA11y();
+        return { ...a11yEffective };
+      })
+      .catch(() => ({ ...a11yEffective }));
+    return a11yInitPromise;
   }
 
   async function loadBuffer(name) {
@@ -353,6 +462,31 @@ export function createAudio() {
       persistPrefs();
       if (sfxMaster) sfxMaster.gain.value = prefs.sfxVolume / 100;
     },
+    // Acessibilidade (a seção própria, acima): o controlador chama
+    // initAccessibility() no boot (sem esperar por ela) e lê os
+    // valores EFETIVOS por getAccessibility() — cópia, como
+    // getPrefs. Os setters são a ÚNICA escrita dos campos
+    // soundCues/screenReader: validam (só booleano vale), gravam
+    // o campo no registro e o efetivo muda NA HORA. É nesta API
+    // que a futura tela Opções → Acessibilidade vai se ligar.
+    initAccessibility,
+    getAccessibility() {
+      return { soundCues: a11yEffective.soundCues, screenReader: a11yEffective.screenReader };
+    },
+    setSoundCues(value) {
+      if (typeof value !== 'boolean') return;
+      a11ySaved.soundCues = value;
+      savedRecord.soundCues = value;
+      persistPrefs();
+      recomputeA11y();
+    },
+    setScreenReader(value) {
+      if (typeof value !== 'boolean') return;
+      a11ySaved.screenReader = value;
+      savedRecord.screenReader = value;
+      persistPrefs();
+      recomputeA11y();
+    },
     playUi,
     swing() {
       play('swing');
@@ -388,6 +522,10 @@ export function createAudio() {
     // terra, arquivo próprio do Genny — "este chão cava". Não é bip:
     // é textura de terra. Diferente do passo: é o sinal da célula.
     diggableCue() {
+      // DICA SONORA de orientação: o interruptor soundCues a cala
+      // (ver a seção de acessibilidade em createAudio). O gate
+      // mora AQUI, no método, para valer para qualquer chamador.
+      if (!a11yEffective.soundCues) return;
       play('diggableCue', { gain: 0.8 });
     },
     // Batida surda ao encostar na parede.
@@ -418,6 +556,7 @@ export function createAudio() {
     // que o indicador toca, vem do lado errado". Sem posição
     // (undefined), segue direto, como antes.
     objectCue(kind, position) {
+      if (!a11yEffective.soundCues) return; // dica sonora (soundCues)
       if (kind === 'crate' || kind === 'barrel') play('bumpWood', { gain: 0.3, position });
       else if (kind === 'chest' || kind === 'chest-open') play('bumpMetal', { gain: 0.3, position });
       else if (kind === 'breakable') play('bumpStone', { gain: 0.3, position });
@@ -433,6 +572,7 @@ export function createAudio() {
     // atenuação do próprio panner. Quem agenda as repetições é o
     // controlador; aqui só nasce o som, uma vez por chamada.
     objectBeacon(kind, position, player) {
+      if (!a11yEffective.soundCues) return; // dica sonora (soundCues)
       const dist = Math.hypot(position.x - player.x, position.y - player.y);
       const t = Math.min(1, dist / 6.0);
       const gain = Math.max(0.08, 0.45 + (0.08 - 0.45) * t);
@@ -553,12 +693,14 @@ export function createAudio() {
     // ao ENCOSTO com o toque cheio — pedra que cava não soa como a
     // batida surda da parede comum.
     rockCue(position) {
+      if (!a11yEffective.soundCues) return; // dica sonora (soundCues)
       play('rockCue', { gain: 0.35, position });
     },
     rockBump() {
       play('rockCue', { gain: 0.95 });
     },
     rockBeacon(position, player) {
+      if (!a11yEffective.soundCues) return; // dica sonora (soundCues)
       const dist = Math.hypot(position.x - player.x, position.y - player.y);
       const t = Math.min(1, dist / 6.0);
       const gain = Math.max(0.08, 0.45 + (0.08 - 0.45) * t);
@@ -613,6 +755,7 @@ export function createAudio() {
     // ouvinte ouve a abertura NA direção dela. Ganho fixo por
     // decisão de design: o que informa é a direção, não o volume.
     passageBeep(position, player) {
+      if (!a11yEffective.soundCues) return; // dica sonora (soundCues)
       play('passageBeep', { gain: 0.5, position });
     },
     // Saída encontrada/concluída: bip duplo do Genny (880 → 1174 Hz),
@@ -626,6 +769,7 @@ export function createAudio() {
     // com a distância (cheio de perto, piso de 0.08 de longe) por cima
     // da atenuação do próprio panner.
     beaconCue(position, player) {
+      if (!a11yEffective.soundCues) return; // dica sonora (soundCues)
       const dist = Math.hypot(position.x - player.x, position.y - player.y);
       const gain = Math.max(0.08, Math.min(1, 1 - dist * 0.023));
       play('exitBeacon', { gain, position });
