@@ -569,7 +569,69 @@ guardião CAI ('enemy-died'), volta o tema das fases; se o
 Buscador cai, o recomeço do exame também restaura o tema das
 fases; e concluir o exame sem matar o guardião (chave + corrida
 até a porta) encerra a luta do mesmo jeito — o tema do boss
-não fica tocando sobre o encerramento.
+não fica tocando sobre o encerramento. (O ciclo de despertar
+se repete com a volta ao posto — 'enemy-woke' a cada despertar,
+'enemy-slept' ao retomar a guarda: ver a seção seguinte.)
+
+### O comportamento da guardiã — guarda a área (20/12/2026)
+
+Motivação (do playtest do Anderson): acordada, ela "foi viver"
+— perseguia até o Buscador sair da vista e congelava onde
+estava, longe do posto, e o baú ficava saqueável sem
+enfrentá-la, furando a promessa desta seção. Nas palavras
+dele: *"O papel dela é guardar a área, ela não tem culpa de
+ser meio lenta. É tipo brincar de pega: se ela não estiver
+ocupada que nem louca te perseguindo, ela volta pro baú; e se
+você pegar a chave, tem perdão não, ela liga o modo kill kill
+kill. Se quiser fugir, você atrai ela, e volta correndo antes
+dela."*
+
+A máquina de estados (`updateEnemy`, mine-sim.js):
+
+- **DORMINDO** no POSTO (12,10) — como nasce.
+- **PERSEGUINDO**: Buscador dentro da vista (9u) — o ciclo de
+  pulos mira o Buscador, como sempre.
+- **VOLTANDO**: acordada, sem o Buscador à vista e sem a chave
+  tomada, o alvo do ciclo vira o POSTO; encostando nele
+  (SLIME_POST_ARRIVE = 0,15u), ela **DORME DE NOVO**
+  ('enemy-slept') e o despertar REARMA. A música acompanha o
+  ciclo: 'enemy-woke' levanta o tema do boss a cada despertar;
+  'enemy-slept' devolve o tema das fases — a ida e a volta da
+  guarda se ouvem na trilha.
+- **MODO KILL**: pegar a chave do baú (com ela viva) liga o
+  modo na hora — sem limite de vista, sem volta ao posto, sem
+  dormir de novo: perseguição contínua até o nível acabar (a
+  conclusão ou a queda de um dos dois). Pegar a chave com ela
+  dormindo (na surdina) acorda ela direto no modo kill: o
+  'enemy-woke' sai do próprio abrir do baú.
+- Os números NÃO mudam (o ciclo de pulos, 2,4 u/s, contato 12,
+  60 de vida): ela é meio lenta de propósito — fugir dela é a
+  corrida de atraí-la para longe e voltar correndo antes que
+  ela retome o posto, como o designer descreveu.
+
+A DEFLEXÃO DE QUINA dela (a dependência declarada da fatia): o
+avanço ganhou a mesma deflexão do Buscador (contactInfo,
+contato só por vértice → o passo projetado na tangente do
+canto), valendo em todos os estados — sem ela, ela agarraria
+nas quinas ao voltar (a investigação tinha provado os
+travamentos: a quina do baú, a da boca leste da sala, a da
+rocha (6,3)). A janela da procura é UM PASSO mais larga que a
+do Buscador (o avanço dela é tudo-ou-nada e pode parar um
+passo curto do contato exato; o contato MAIS PRÓXIMO continua
+mandando — face encostada vence quina distante). Face segue
+parando ela seco, e o rastejo assintótico ao longo da parede
+segue sendo o jeito dela de insistir: é o personagem.
+
+Limite conhecido (medido, registrado, NÃO corrigido nesta
+fatia): bolsões de DUAS faces ainda podem prendê-la numa volta
+longa — o caso medido é o vão entre o Muro B e a caixa (9,9),
+ao voltar de oeste do Muro B: as duas faces são os contatos
+mais próximos dela e a quina entre elas nunca entra na janela
+da deflexão; ela fica acordada fora do posto nesse canto (e o
+tema do boss não desce). Nas rotas da sala do guardião — o
+pega-pega do desenho — o ciclo está íntegro. Sair de bolsão
+assim pede seguir-parede de verdade: decisão futura do
+designer.
 
 ## Números v1 — skills e Truques (aprovado)
 
