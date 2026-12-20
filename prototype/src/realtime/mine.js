@@ -109,6 +109,11 @@ function announce(text, urgent = false) {
 // vazar para o mundo quando a caixa fecha).
 // Diálogo nunca abre DURANTE o minigame: quem disparar um com o
 // sítio aberto entra na FILA e abre quando o minigame fechar.
+// A exceção desenhada é a LIÇÃO do primeiro sítio: ela dispara na
+// DESCOBERTA, ANTES de o minigame abrir — a entrada fica segurada
+// (pendingSiteEntry) até a lição fechar (correção de sequência,
+// 20/12/2026: ensinar a operar o minigame depois de jogá-lo não
+// ensinava nada).
 let dialogue = null; // { lines, index } do diálogo aberto
 let dialogueQueue = []; // diálogos esperando a vez (arrays de linhas)
 let dialogueEnterWasHeld = false; // borda do Enter dentro do diálogo
@@ -118,6 +123,13 @@ let dialogueEnterWasHeld = false; // borda do Enter dentro do diálogo
 let doorInstructionDone = false;
 let trapInstructionDone = false;
 let siteInstructionDone = false;
+// A entrada no minigame SEGURADA pela lição do primeiro sítio:
+// { col, row } da célula descoberta enquanto a caixa está aberta.
+// A simulação já criou o sítio e marcou state.minigame no passo da
+// descoberta; quem espera é a CENA — o painel não desenha, o ramo
+// do minigame não roda e a leitura do cursor não é anunciada até
+// closeDialogue soltar a entrada (ver o caso 'enter-minigame').
+let pendingSiteEntry = null;
 
 function startDialogue(lines) {
   if (lines && lines.length) dialogueQueue.push(lines);
@@ -155,6 +167,17 @@ function advanceDialogue() {
 function closeDialogue() {
   dialogue = null;
   if (dialogueBox) dialogueBox.hidden = true;
+  // A lição do primeiro sítio segurava a entrada no minigame: a
+  // caixa fechou (e não há outra cena na fila), o sítio entra de
+  // verdade — a leitura do ponto inicial do cursor é o anúncio da
+  // entrada, e o ramo do minigame assume no quadro seguinte.
+  if (pendingSiteEntry && dialogueQueue.length === 0) {
+    const { col, row } = pendingSiteEntry;
+    pendingSiteEntry = null;
+    const cell = state.grid[row] && state.grid[row][col];
+    const desc = cell && cell.site ? sitePointDesc(cell.site, 0, 0) : '';
+    if (desc) announce(`Cursor: ${desc}.`);
+  }
 }
 
 // Nomes falados dos objetos do mapa 2: a descoberta (near-object) e
@@ -303,6 +326,7 @@ function loadLevel(next) {
   // aqui (as transições enfileiram a fala NOVA depois de carregar).
   dialogue = null;
   dialogueQueue = [];
+  pendingSiteEntry = null; // a entrada segurada era do nível morto
   if (dialogueBox) dialogueBox.hidden = true;
   firstBreakDone = false;
   doorInReach = false;
@@ -315,14 +339,10 @@ function loadLevel(next) {
   objectBeaconPhases.clear();
   lastBumpCellKey = null;
   lastBumpAnnounceAt = 0;
-  lastPassageCellKey = null;
-  pendingPassageSet = null;
-  pendingPassageCount = 0;
-  lastAnnouncedPassageSet = new Set();
-  lastPassageSweepAt = -Infinity;
+  alignedPassageKeys = new Set();
   passageBeeps = [];
-  passageSweepCount = 0;
-  lastPassageSweep = null;
+  passageTriggerCount = 0;
+  lastAlignment = null;
   elixirWasHeld = { salamander: false, bear: false, horse: false };
   escapeWasHeld = false;
   prevMgMove = { x: 0, y: 0 };
@@ -536,13 +556,24 @@ function handleEvents(events) {
         else announce(`Você não tem o ${ELIXIR_NAMES[ev.elixir]}.`);
         break;
       case 'enter-minigame': {
-        // O mundo pausa e o sítio abre: o BRILHO da descoberta e o
-        // tique de confirmação da entrada soam juntos; depois, o
-        // anúncio curto da descoberta e a leitura do ponto inicial
-        // do cursor. A LIÇÃO do minigame não é mais anúncio: é um
-        // diálogo de sistema, uma vez por sessão — e como diálogo
-        // não abre durante o minigame, ele entra na fila e abre
-        // quando o sítio fechar (extração, colapso ou Esc).
+        // O BRILHO da descoberta e o tique de confirmação da
+        // entrada soam juntos; depois, o anúncio curto da
+        // descoberta e a leitura do ponto inicial do cursor.
+        // A PRIMEIRA descoberta tem um passo a mais (correção de
+        // sequência, 20/12/2026): a LIÇÃO do minigame é um diálogo
+        // de sistema, uma vez por sessão, e abre ANTES de o
+        // minigame entrar — a versão anterior enfileirava a lição
+        // para abrir quando o sítio FECHASSE, ensinando a operar
+        // o minigame depois de ele já ter sido jogado. A
+        // simulação já criou o sítio e marcou state.minigame
+        // neste passo; o controlador SEGURA a entrada
+        // (pendingSiteEntry): a lição abre no topo do quadro
+        // seguinte, o mundo fica pausado na caixa, e só quando ela
+        // fecha é que o minigame abre (closeDialogue solta a
+        // entrada e anuncia a leitura do cursor). Da segunda vez
+        // em diante — e nas REENTRADAS (resumed) — a entrada é
+        // imediata, como sempre foi; e NENHUM diálogo nasce ao
+        // SAIR do sítio (extração, colapso ou Esc): a lição já foi.
         audio.glint(0);
         audio.uiConfirm();
         const mgCell = state.grid[ev.cell.row][ev.cell.col];
@@ -553,6 +584,7 @@ function handleEvents(events) {
           announce('Um brilho maior que moedas!', true);
           if (!siteInstructionDone) {
             siteInstructionDone = true;
+            pendingSiteEntry = { col: ev.cell.col, row: ev.cell.row };
             startDialogue([
               {
                 speaker: null,
@@ -561,7 +593,10 @@ function handleEvents(events) {
             ]);
           }
         }
-        if (desc) announce(`Cursor: ${desc}.`);
+        // A leitura do cursor é o anúncio da ENTRADA: com a
+        // entrada segurada pela lição, ela espera a caixa fechar
+        // (quem a faz é o closeDialogue, ao soltar a entrada).
+        if (desc && !pendingSiteEntry) announce(`Cursor: ${desc}.`);
         break;
       }
       case 'exhausted':
@@ -918,8 +953,11 @@ function render() {
   // painel centrado: pontos sombreados pela CAMADA (grossa escura,
   // fina mais clara, aberto quase no osso), o tesouro dourado onde
   // já está exposto, o cursor contornado de branco e, acima, a
-  // barra do medidor de colapso enchendo de vermelho.
-  if (state.minigame) {
+  // barra do medidor de colapso enchendo de vermelho. Com a entrada
+  // SEGURADA pela lição do primeiro sítio (pendingSiteEntry), o
+  // painel ainda não existe: quem está em cena é a caixa de
+  // diálogo sobre o mundo, e o painel só nasce quando ela fecha.
+  if (state.minigame && !pendingSiteEntry) {
     const site = currentSite();
     if (site) {
       const mg = state.minigame;
@@ -967,86 +1005,82 @@ function render() {
   }
 }
 
-// ---- Scanner de passagens: bips nas BRECHAS, sem tagarelice ----
+// ---- Scanner de passagens: o bip é o ALINHAMENTO ----
 // O modelo é o do "vento assobiando pela fresta": a simulação
 // (scanPassagePoints) devolve as células que são PASSAGEM de
-// verdade — brecha flanqueada por sólidos em lados opostos (porta
-// no muro, boca de corredor, fresta entre parede e obstáculo) —
-// dentro do campo de visão. Chão aberto de sala NÃO é passagem e
+// verdade — brecha flanqueada por paredes em lados opostos (porta
+// no muro, boca de corredor, fresta diagonal) — dentro do campo de
+// visão e com linha de visão. Chão aberto de sala NÃO é passagem e
 // não bipa: é só o longe da parede, e disso o Buscador não precisa
 // de aviso.
 //
-// QUANDO bipar é a outra metade do desenho (correção do designer:
-// roçando a parede, a varredura antiga bipava quase a cada passo,
-// porque o leque de aberturas piscava a cada célula). Duas travas:
-// - ESTABILIDADE: a cada mudança de célula o conjunto de brechas é
-//   avaliado, mas só vira anúncio quando o MESMO conjunto sai de
-//   DUAS avaliações seguidas. Conjunto que pisca (ABAB ao deslizar
-//   pela parede) nunca se repete em sequência — nunca anuncia.
-//   Configuração nova de verdade (entrar numa sala, chegar a uma
-//   boca de corredor) se repete já na célula seguinte e anuncia
-//   UMA vez.
-// - FÔLEGO: entre uma varredura e outra, pelo menos
-//   PASSAGE_SWEEP_COOLDOWN ms. Varredura adiada pelo fôlego NÃO é
-//   consumida: o conjunto continua pendente e dispara na primeira
-//   avaliação depois do fôlego, se continuar estável e diferente
-//   do anunciado.
-// A varredura é um bip por brecha, NA POSIÇÃO da brecha, em ordem
-// horária FIXA NO MAPA a partir do norte (norte → leste → sul →
-// oeste) — NADA é relativo ao olhar (regra final do designer,
-// 20/12/2026; ver passageScan).
-const PASSAGE_BEEP_GAP = 110; // ms entre os bips de uma varredura
-const PASSAGE_SWEEP_COOLDOWN = 800; // ms mínimos entre varreduras
-let lastPassageCellKey = null; // última célula onde o scanner rodou
-let pendingPassageSet = null; // conjunto candidato, à espera de estabilidade
-let pendingPassageCount = 0; // avaliações seguidas com o conjunto candidato
-let lastAnnouncedPassageSet = new Set(); // último conjunto anunciado (varrido)
-let lastPassageSweepAt = -Infinity; // performance.now da última varredura
+// QUANDO bipar é a outra metade do desenho, e quem a ditou foi o
+// designer (20/12/2026), nas palavras dele: "estou andando numa
+// direção e se houverem caminhos disponíveis à medida em que
+// ando, os beeps devem indicar essa possibilidade assim que eu
+// estiver alinhado a essas passagens". O bip NÃO é de
+// proximidade: com bip só de proximidade, não dá pra saber quando
+// se está apenas PERTO de uma passagem e quando se CHEGOU ao
+// ponto onde dá pra virar nela. O bip do alinhamento marca o
+// ponto ACIONÁVEL — "dá pra virar AQUI"; a proximidade só diz que
+// existe uma passagem em algum lugar por perto. (O gatilho antigo
+// — o leque de brechas precisava se firmar em duas avaliações
+// seguidas, com fôlego entre varreduras — bipava "um pouco antes"
+// do caminho de verdade e morreu aqui.)
+//
+// ALINHADO, para uma brecha, é: a célula do Buscador está na
+// MESMA LINHA ou na MESMA COLUNA da brecha (alinhamento de grade),
+// com a brecha dentro do campo de visão e com linha de visão (as
+// portas de sempre, dentro do scanPassagePoints). O bip dispara
+// na BORDA DE ENTRADA do alinhamento — uma vez por entrada;
+// continuar andando alinhado NÃO repete. O rearme é a SAÍDA do
+// alinhamento: sair da linha E da coluna da brecha, ou perdê-la
+// de vista (raio ou linha de visão) — voltar a alinhar bipa de
+// novo, como em toda entrada. A avaliação roda a cada quadro
+// contra o conjunto alinhado do quadro anterior: quem dispara é a
+// DIFERENÇA entre os dois conjuntos, então a brecha que NASCE
+// alinhada (a parede quebrável que vira passagem com o Buscador
+// já parado na linha dela) também bipa, no quadro em que aparece.
+// Várias brechas alinhando no MESMO quadro (o Buscador pisando
+// num cruzamento): todas bipam, em sequência rápida — um bip a
+// cada PASSAGE_BEEP_GAP ms, nunca um acorde — na ordem FIXA NO
+// MAPA de sempre: sentido HORÁRIO a partir do NORTE (nada é
+// relativo ao olhar). A posição de cada bip é a da brecha.
+const PASSAGE_BEEP_GAP = 110; // ms entre bips alinhados no mesmo quadro
+let alignedPassageKeys = new Set(); // brechas alinhadas no quadro anterior
 let passageBeeps = []; // { at, x, y } — bips agendados (performance.now)
-// Observáveis da varredura para a suíte headless (ver testHooks no
-// fim do arquivo): quantas varreduras dispararam e o conjunto da
-// última.
-let passageSweepCount = 0;
-let lastPassageSweep = null;
-
-function sameKeySet(a, b) {
-  if (!a || !b || a.size !== b.size) return false;
-  for (const key of a) if (!b.has(key)) return false;
-  return true;
-}
+// Observáveis do gatilho para a suíte headless (ver testHooks no
+// fim do arquivo): quantos quadros dispararam bips de alinhamento
+// e as brechas do disparo mais recente.
+let passageTriggerCount = 0;
+let lastAlignment = null;
 
 function passageScan() {
-  const { player } = state;
-  const cellKey = `${Math.floor(player.x / CELL)},${Math.floor(player.y / CELL)}`;
-  if (cellKey === lastPassageCellKey) return;
-  lastPassageCellKey = cellKey;
-
-  const points = scanPassagePoints(state);
-  const keys = new Set(points.map((p) => `${p.col},${p.row}`));
-
-  // Estabilidade: o candidato precisa se repetir em duas avaliações
-  // seguidas (duas células seguidas enxergando o mesmo leque).
-  if (sameKeySet(keys, pendingPassageSet)) {
-    pendingPassageCount++;
-  } else {
-    pendingPassageSet = keys;
-    pendingPassageCount = 1;
-  }
-  if (pendingPassageCount < 2) return;
-  if (sameKeySet(keys, lastAnnouncedPassageSet)) return;
-  // Conjunto estável e novo — mas VAZIO (as brechas saíram de vista)
-  // ou com o nível concluído, ele vira o anunciado EM SILÊNCIO:
-  // voltar a enxergar o mesmo leque depois anuncia de novo.
-  if (!keys.size || state.complete) {
-    lastAnnouncedPassageSet = new Set(keys);
+  // Nível concluído: nenhum bip novo, e o conjunto alinhado zera
+  // (o loadLevel do próximo nível também o reinicia).
+  if (state.complete) {
+    alignedPassageKeys = new Set();
     return;
   }
-  const now = performance.now();
-  if (now - lastPassageSweepAt < PASSAGE_SWEEP_COOLDOWN) return; // adia, sem consumir
-  lastAnnouncedPassageSet = new Set(keys);
-  lastPassageSweepAt = now;
+  const { player } = state;
+  const pCol = Math.floor(player.x / CELL);
+  const pRow = Math.floor(player.y / CELL);
+  // O scan já devolve só brecha dentro do raio e com linha de
+  // visão; o alinhamento é o filtro daqui: mesma linha ou mesma
+  // coluna da célula do Buscador. Brecha diagonal continua sendo
+  // só uma célula — a régua é a mesma.
+  const aligned = scanPassagePoints(state).filter(
+    (p) => p.col === pCol || p.row === pRow
+  );
+  // Borda de entrada: bipa a brecha alinhada que NÃO estava
+  // alinhada no quadro anterior. O conjunto do quadro vira a
+  // referência do próximo — sair do alinhamento (linha E coluna,
+  // ou raio/linha de visão) tira a chave daqui e rearma a brecha.
+  const fresh = aligned.filter((p) => !alignedPassageKeys.has(`${p.col},${p.row}`));
+  alignedPassageKeys = new Set(aligned.map((p) => `${p.col},${p.row}`));
+  if (!fresh.length) return;
   // Ordem FIXA NO MAPA (regra final do designer, 20/12/2026:
-  // "nada deve ser relativo ao olhar"): a varredura corre em
+  // "nada deve ser relativo ao olhar"): a sequência corre em
   // sentido HORÁRIO a partir do NORTE do mapa — norte → leste →
   // sul → oeste — venha o último passo de onde vier. Com o y
   // crescendo para o sul, o ângulo polar horário a partir do
@@ -1059,10 +1093,11 @@ function passageScan() {
     return ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
   };
   const dist = (p) => Math.hypot(p.x - player.x, p.y - player.y);
-  const ordered = [...points].sort((a, b) => mapAngle(a) - mapAngle(b) || dist(a) - dist(b));
+  const ordered = [...fresh].sort((a, b) => mapAngle(a) - mapAngle(b) || dist(a) - dist(b));
+  const now = performance.now();
   passageBeeps = ordered.map((p, i) => ({ at: now + i * PASSAGE_BEEP_GAP, x: p.x, y: p.y }));
-  passageSweepCount++;
-  lastPassageSweep = [...keys];
+  passageTriggerCount++;
+  lastAlignment = ordered.map((p) => `${p.col},${p.row}`);
 }
 
 // ---- Laço principal: acumula tempo real, consome em passos fixos ----
@@ -1111,8 +1146,11 @@ function frame(now) {
   // minigame, o próximo da fila entra em cena. Abrir no TOPO do
   // quadro (e não no meio dos eventos) dá ao anúncio do evento que
   // o disparou (a armadilha, as moedas) o quadro dele no aria-live
-  // antes de a caixa tomar a tela.
-  if (!dialogue && !state.minigame && dialogueQueue.length > 0) {
+  // antes de a caixa tomar a tela. A exceção é a entrada SEGURADA
+  // do primeiro sítio (pendingSiteEntry): o state.minigame já
+  // existe na simulação, mas o minigame ainda não ABRIU para o
+  // jogador — quem está em cena é a lição, e ela abre já.
+  if (!dialogue && dialogueQueue.length > 0 && (!state.minigame || pendingSiteEntry)) {
     openDialogue(dialogueQueue.shift(), snapshot.interact);
   }
 
@@ -1131,6 +1169,11 @@ function frame(now) {
     interactWasHeld = snapshot.interact;
     statusWasHeld = snapshot.status;
     escapeWasHeld = snapshot.escape;
+    // O vetor do minigame também sincroniza: com a entrada do
+    // primeiro sítio segurada pela lição, uma direção SEGURADA
+    // durante a caixa não pode virar um passo do cursor quando o
+    // minigame abrir (a borda do cursor é a MUDANÇA do vetor).
+    prevMgMove = { x: snapshot.moveX, y: snapshot.moveY };
     for (const t of ['salamander', 'bear', 'horse']) elixirWasHeld[t] = snapshot.elixirHeld[t];
     if (advancePressed) advanceDialogue();
     audio.setListener(state.player);
@@ -1350,11 +1393,11 @@ function frame(now) {
     }
   }
 
-  // Scanner de passagens: roda quando o jogador muda de célula e
-  // agenda os bips se o leque de brechas se firmou (ver passageScan);
-  // os bips agendados disparam nos seus horários, cada um nascendo
-  // NA POSIÇÃO da brecha dele (posição guardada no agendamento: a
-  // brecha não se move, então o bip também não).
+  // Scanner de passagens: avalia o ALINHAMENTO a cada quadro e
+  // agenda os bips das brechas que alinharam neste quadro (ver
+  // passageScan); os bips agendados disparam nos seus horários,
+  // cada um nascendo NA POSIÇÃO da brecha dele (posição guardada
+  // no agendamento: a brecha não se move, então o bip também não).
   passageScan();
   if (state.complete) passageBeeps = [];
   const nowMs = performance.now();
@@ -1380,13 +1423,14 @@ resetButton.addEventListener('click', async () => {
 // ---- Costura da suíte headless (não é interface de jogo) ----
 // A suíte dirige este controlador com um DOM falso (canvas, janela
 // e relógio sintéticos), joga de verdade pelo teclado simulado e lê
-// estes ganchos para afirmar o comportamento da varredura de
-// passagens: quantas varreduras dispararam e o conjunto da última.
+// estes ganchos para afirmar o comportamento do gatilho de
+// passagens: quantos quadros dispararam bips de alinhamento e as
+// brechas do disparo mais recente.
 export const testHooks = {
   loadLevel,
   getState: () => state,
-  getSweepCount: () => passageSweepCount,
-  getLastSweep: () => lastPassageSweep,
+  getPassageTriggerCount: () => passageTriggerCount,
+  getLastAlignment: () => lastAlignment,
   // Diálogos: a suíte confere a cena aberta (quem fala, a linha, o
   // avanço) sem depender do DOM falso além do essencial.
   isDialogueOpen: () => dialogue !== null,
