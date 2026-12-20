@@ -47,6 +47,15 @@ const FILES = {
   glint: 'glint.wav', // o brilho do tesouro exposto no minigame (Genny: coin curto)
   treasureTick: 'treasure-tick.wav', // o tique metálico: tesouro sob a camada fina (Genny: steel_ball)
   treasureCrack: 'treasure-crack.wav', // a peça trincando na pancada (Genny: wood_crack pequeno)
+  // Correção pós-playtest da Fatia 3: a ROCHA ganha voz própria e o
+  // desfecho de cada escavação ganha um som por resultado — os
+  // arquivos de achado são os legados do jogo antigo, reencontrados.
+  rockCue: 'rock-cue.wav', // a rocha escavável se anunciando (Genny: hit filtrado)
+  collapse: 'collapse.wav', // o sítio desmoronando (Genny: wood_crack grande + baque)
+  digCoins: 'dig-coins.wav', // cavou e achou MOEDAS (legado)
+  digItem: 'dig-item.wav', // cavou e achou ITEM/elixir (legado)
+  digTreasure: 'dig-treasure.wav', // o tesouro EXTRAÍDO (legado)
+  digEmpty: 'dig-empty.wav', // cavou e NÃO achou nada (legado): o som diz, a voz cala
 };
 
 const PAN_MAX_DISTANCE = 48; // teto do PannerNode (o dobro da arena)
@@ -367,6 +376,68 @@ export function createAudio() {
     // A trinca: a pancada acertou a peça e ela perdeu valor.
     treasureCrack() {
       play('treasureCrack');
+    },
+    // ---- Correção pós-playtest da Fatia 3 ----
+    // A ROCHA escavável entra na MESMA língua dos objetos: ela se
+    // anuncia ao entrar no campo de visão (a descoberta, suave),
+    // repete o toque enquanto estiver em vista (o bip espacializado
+    // com o ganho caindo pela distância, como o objectBeacon) e
+    // responde ao ENCOSTO com o toque cheio — pedra que cava não
+    // soa como a batida surda da parede comum.
+    rockCue() {
+      play('rockCue', { gain: 0.35 });
+    },
+    rockBump() {
+      play('rockCue', { gain: 0.95 });
+    },
+    rockBeacon(position, player) {
+      const dist = Math.hypot(position.x - player.x, position.y - player.y);
+      const t = Math.min(1, dist / 6.0);
+      const gain = Math.max(0.08, 0.45 + (0.08 - 0.45) * t);
+      play('rockCue', { gain, position });
+    },
+    // O desfecho da escavação, um som por resultado (legados do
+    // jogo antigo): o OUVIDO diz se achou e o quê — a voz só entra
+    // quando achou, para dizer o que foi. Vazio tem som próprio
+    // (digEmpty) e silêncio de voz: a regra "achou anuncia, não
+    // achou cala" continua valendo, agora com o som contando o
+    // desfecho em todos os casos.
+    digCoins() {
+      play('digCoins');
+    },
+    digItem() {
+      play('digItem');
+    },
+    digTreasure() {
+      play('digTreasure');
+    },
+    digEmpty() {
+      play('digEmpty');
+    },
+    // Cavar um ponto do minigame que já está ABERTO: um baque oco
+    // e macio — "aqui não há mais rocha" — sem custo e sem efeito.
+    emptyThock() {
+      play('digEmpty', { gain: 0.45, rate: 0.85 });
+    },
+    // O desmoronamento do sítio: alto e na cara — é o som do
+    // fracasso da escavação, no chão (soterrado) e na parede
+    // (desabando para fora) é o mesmo estrondo.
+    collapse() {
+      play('collapse', { gain: 1 });
+    },
+    // Tiques de interface do minigame: mover o cursor faz um tique
+    // suave a cada passo; abandonar (Esc) faz o mesmo tique um tom
+    // abaixo — sair soa como voltar.
+    uiTick() {
+      playUi('pathTick', { gain: 0.35 });
+    },
+    uiTickDown() {
+      playUi('pathTick', { rate: 0.8, gain: 0.35 });
+    },
+    // A confirmação de ENTRADA no minigame: um tique de confirmação
+    // macio por cima do brilho da descoberta.
+    uiConfirm() {
+      playUi('confirm', { gain: 0.5 });
     },
     // Bip do scanner de passagens: um blip curto que nasce a 3
     // unidades do jogador, na direção varrida (quem calcula o ponto

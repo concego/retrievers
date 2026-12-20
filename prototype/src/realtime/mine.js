@@ -233,8 +233,20 @@ function handleEvents(events) {
         // silêncio é o sinal. Anunciar cada parada viraria ruído.
         break;
       case 'block-break':
-        audio.blockBreak();
-        if (!ev.wasExit) announce('Buraco aberto.');
+        // O desfecho da escavação se conta pelo SOM, um por
+        // resultado (correção do designer: o anúncio "Buraco
+        // aberto." morreu — ele não dizia nada que o som não diga
+        // melhor). Achou moedas, o som de moedas; achou item, o
+        // som de item; tesouro direto (picareta acima do tier), o
+        // som do tesouro; NÃO achou, o som do vazio — e a voz cala
+        // (a regra "achou anuncia, não achou silêncio" continua:
+        // quem anuncia o achado são os eventos de conteúdo, logo
+        // abaixo). Saída soa pelo 'exit-revealed' e armadilha pelo
+        // som dela mesma — aqui, nada.
+        if (ev.outcome === 'coins') audio.digCoins();
+        else if (ev.outcome === 'elixir') audio.digItem();
+        else if (ev.outcome === 'site-auto') audio.digTreasure();
+        else if (ev.outcome === 'empty') audio.digEmpty();
         break;
       case 'exit-revealed':
         audio.exitFound();
@@ -298,19 +310,19 @@ function handleEvents(events) {
         break;
       // ---- Fatia 3: conteúdo, armadilhas, elixires, zonas ----
       case 'content-coins':
-        // Moedas desenterradas: som de coleta e o ganho anunciado
+        // Moedas desenterradas: o SOM (digCoins) saiu no
+        // 'block-break' pelo desfecho; aqui só o anúncio do ganho,
         // curto, na forma da especificação ("+N moedas").
-        audio.collect();
         announce(`+${ev.amount} moedas.`);
         break;
       case 'content-elixir':
-        audio.collect();
+        // O som de item saiu no 'block-break'; aqui, o anúncio.
         announce(`Você achou o ${ELIXIR_NAMES[ev.elixir]}.`);
         break;
       case 'treasure-auto':
         // Picareta acima do tier: o tesouro sai direto, sem
-        // minigame — a recompensa de ter subido a ferramenta.
-        audio.collect();
+        // minigame — a recompensa de ter subido a ferramenta. O som
+        // do tesouro saiu no 'block-break' (desfecho 'site-auto').
         announce(
           `Você desenterrou o tesouro inteiro, sem minigame — a picareta está acima do tier dele. Vale ${ev.value} moedas.`,
           true
@@ -394,8 +406,12 @@ function handleEvents(events) {
         else announce(`Você não tem o ${ELIXIR_NAMES[ev.elixir]}.`);
         break;
       case 'enter-minigame': {
-        // O mundo pausa e o sítio abre: instruções uma vez (camada
-        // de interface) e a leitura do ponto inicial do cursor.
+        // O mundo pausa e o sítio abre: o BRILHO da descoberta e o
+        // tique de confirmação da entrada soam juntos; depois,
+        // instruções uma vez (camada de interface) e a leitura do
+        // ponto inicial do cursor.
+        audio.glint(0);
+        audio.uiConfirm();
         const mgCell = state.grid[ev.cell.row][ev.cell.col];
         const desc = mgCell && mgCell.site ? sitePointDesc(mgCell.site, 0, 0) : '';
         if (ev.resumed) {
@@ -434,6 +450,16 @@ function handleEvents(events) {
         audio.objectCue(ev.kind);
         if (ev.firstTime && OBJECT_NAMES[ev.kind]) announce(OBJECT_NAMES[ev.kind]);
         break;
+      case 'near-rock':
+        // A ROCHA escavável entrou no campo de visão (correção do
+        // designer: ela não tinha indicação sonora nenhuma — só o
+        // chão tinha). O toque suave dela soa e o nome é anunciado
+        // UMA vez por aproximação: sair do campo de visão e voltar
+        // anuncia de novo. Quem a mantém presente em vista é o bip
+        // repetido dela, no laço — como os objetos.
+        audio.rockCue();
+        announce('Rocha escavável.');
+        break;
       case 'wall-bump': {
         // Bater em objeto soa pelo MATERIAL dele (madeira, metal,
         // pedra rachada), não pela batida genérica da parede — e o
@@ -443,6 +469,7 @@ function handleEvents(events) {
         if (kind === 'crate' || kind === 'barrel') audio.bumpWood();
         else if (kind === 'chest' || kind === 'chest-open') audio.bumpMetal();
         else if (kind === 'breakable') audio.bumpStone();
+        else if (kind === 'rock') audio.rockBump();
         else audio.wallBump();
         if (OBJECT_NAMES[kind]) {
           const key = `${ev.col},${ev.row}`;
@@ -489,7 +516,10 @@ function handleMinigameEvents(events) {
   for (const ev of events) {
     switch (ev.type) {
       case 'mg-cursor':
-        // Mover o cursor É ler o ponto: a descrição dele é o anúncio.
+        // Mover o cursor É ler o ponto: a descrição dele é o
+        // anúncio — e cada passo do cursor tem o tique suave dele,
+        // para o movimento se ouvir, não só se ler.
+        audio.uiTick();
         announce(ev.desc);
         break;
       case 'mg-dig':
@@ -497,6 +527,11 @@ function handleMinigameEvents(events) {
         // cava grave, fina cava mais alto, aberto é o fim da rocha.
         audio.digTick((2 - ev.layer) / 2);
         announce(ev.desc);
+        break;
+      case 'mg-dig-open':
+        // Cavar um ponto já ABERTO: o baque oco diz "aqui não há
+        // mais rocha" — sem custo, sem efeito, sem anúncio.
+        audio.emptyThock();
         break;
       case 'mg-warning':
         // O tique metálico: tem peça bem embaixo da camada fina —
@@ -517,11 +552,15 @@ function handleMinigameEvents(events) {
         break;
       }
       case 'mg-extracted':
-        audio.collect();
+        // A extração soa com o som de TESOURO do jogo antigo — o
+        // mesmo da extração direta por tier: desenterrou, é ele.
+        audio.digTreasure();
         announce(`Você desenterrou o tesouro! Vale ${ev.value} moedas.`, true);
         break;
       case 'mg-collapse':
-        audio.breakObject();
+        // O desmoronamento tem som PRÓPRIO, alto: o estrondo do
+        // sítio caindo — soterrado no chão, desabando na parede.
+        audio.collapse();
         if (ev.surface === 'wall') {
           announce(`A parede desmoronou! Você sofreu ${ev.damage} de dano — e o tesouro se perdeu.`, true);
         } else {
@@ -529,6 +568,9 @@ function handleMinigameEvents(events) {
         }
         break;
       case 'mg-abandon':
+        // Sair do minigame soa como voltar: o tique do cursor um
+        // tom abaixo, e o anúncio de que o sítio espera.
+        audio.uiTickDown();
         announce('Você se afastou do sítio. Ele fica como está, esperando.');
         break;
     }
@@ -1042,6 +1084,24 @@ function frame(now) {
       const last = objectBeaconPhases.get(key);
       if (last !== undefined && cycle < last) {
         audio.objectBeacon(obj.kind, { x: obj.x, y: obj.y }, state.player);
+      }
+      objectBeaconPhases.set(key, cycle);
+    }
+    // As ROCHAS escaváveis repetem o toque delas na MESMA cadência
+    // e com a mesma régua (fase deslocada pela célula, ganho caindo
+    // pela distância): em vista, a rocha se faz ouvir como qualquer
+    // interativo — dá para ir até ela ou passar ao largo, sabendo
+    // onde ela está. A chave leva o prefixo 'rock:' para não colidir
+    // com a fase de um objeto na mesma célula (não acontece hoje,
+    // mas a régua fica à prova de mapa futuro).
+    for (const rock of state.rocksInView) {
+      const key = `rock:${rock.col},${rock.row}`;
+      seen.add(key);
+      const offset = ((rock.col * 7 + rock.row * 13) % 1800) / 1000;
+      const cycle = (objectBeaconClock + offset) % OBJECT_BEACON_PERIOD;
+      const last = objectBeaconPhases.get(key);
+      if (last !== undefined && cycle < last) {
+        audio.rockBeacon({ x: rock.x, y: rock.y }, state.player);
       }
       objectBeaconPhases.set(key, cycle);
     }
