@@ -639,6 +639,45 @@ tapa-buraco. Disparam ao fim da escavação da célula que as esconde:
 - No tutorial, dano de armadilha/ambiente tem PISO de 1 de vida
   (ainda não há sistema de morte; o corte é silencioso).
 
+### Zonas e terreno: o mundo se aplica ATRAVÉS das características
+
+Regras do Anderson (20/12/2026), nascidas do playtest do exame:
+ele tentou ATRAIR a guardiã para a zona de veneno e descobriu
+que ela só levava dano da picareta — "zonas machucam todo
+mundo, inclusive a slime".
+
+- **As ZONAS persistentes (fogo e veneno) machucam TODA
+  criatura** parada dentro delas, nas mesmas taxas do Buscador
+  (fogo 7/s, veneno 3/s). O dano da criatura corre pelo MESMO
+  caminho do golpe (`hurtEnemy`): morrer na zona é cair como
+  outro qualquer — 'enemy-died', som de morte na posição e a
+  música de volta ao tema das fases. Atrair o guardião para a
+  zona é, portanto, estratégia legítima — e a IA dele NÃO
+  aprende a desviar: ele pula atrás do Buscador através da
+  zona, que é o que faz a isca funcionar. O acerto da zona na
+  criatura se ouve com freio de ~1/s (o ponto a ponto seria
+  metralhadora).
+- **O princípio geral: características medeiam o mundo.**
+  Criaturas e personagem têm CARACTERÍSTICAS — natureza
+  elementar/de habitat e equipamento — e os sistemas do mundo
+  (zonas, terreno) se aplicam ATRAVÉS delas, nunca por caso
+  especial de espécie. As instâncias vivas:
+  - o Buscador, de **TRAJE** (`player.traits.suit`): em chão
+    congelado NÃO congela — o traje segura o frio e o preço
+    vira a drenagem de energia de sempre;
+  - a criatura **não nativa do gelo** em chão congelado:
+    **CONGELA** — imóvel (sem pulo e sem dano de contato)
+    enquanto o chão sob ela estiver congelado; descongelou,
+    retoma. Congelar, por enquanto, é SÓ imobilizar: nenhum
+    dano extra;
+  - a criatura **nativa do gelo** (`traits.iceNative`): imune
+    ao congelamento, pela MESMA checagem — um inimigo de gelo
+    futuro nasce com a característica e passa pela mesma porta.
+- **Fora da regra (inalterados, de propósito):** as explosões
+  das células-armadilha (disparam ao CAVAR — a slime não cava),
+  a onda do tremor e a drenagem de energia do gelo (que é
+  esforço, o custo do traje — não dano de criatura).
+
 ### Elixires
 
 - Estado: contadores por tipo; o mapa 3 nasce com o KIT do Armando
