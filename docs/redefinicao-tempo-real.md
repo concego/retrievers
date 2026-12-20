@@ -465,6 +465,76 @@ alugada. Os três abaixo são a prateleira por enquanto:
   upgrades, skills, lojas etc. Os meta-sistemas são ensinados DEPOIS
   do exame de campo, na sede.
 
+### O exame IMPLEMENTADO (20/12/2026) — o mapa 4, como construído
+
+O mapa 4 (16×12, encadeado depois do mapa 3) é o remix acima,
+cobrando cada sistema uma vez, sem aula:
+
+- ENTRADA (oeste): a mancha de chão — moedas, UM elixir e a
+  armadilha de dano. O elixir é o do CAVALO e é ACHADO cavando,
+  não entregue: o exame não tem kit do Armando (elixires zerados
+  ao entrar; vida e energia restauram, como entre os mapas).
+- ATALHO × CAMINHO LONGO (Muro A, coluna 5): a parede quebrável
+  na linha 5 é o atalho; a passagem aberta no sul (linha 9) é o
+  caminho longo, com caixas e um barril na faixa do meio (12 e 15
+  moedas; uma caixa vazia) — risco × recompensa do mapa 2.
+- ROCHAS (faixa do meio, norte): linha de muro com respaldo —
+  três rochas, uma com moedas e duas vazias; cavada vira alcova.
+- O SÍTIO (leste, norte): tesouro tier 1 FORA da rota, com moedas
+  e uma vazia ao lado — recompensa opcional de quem explora.
+- A SITUAÇÃO (rota sul do leste): a mancha na rota da sala do
+  guardião esconde o VENENO — cavou, a área 3×3 fica tóxica por
+  20s na boca da sala. O elixir do cavalo achado na entrada é a
+  ferramenta; esperar o ar clarear é a outra decisão.
+- A SALA DO GUARDIÃO (leste, sul): o SLIME GRANDE, o BAÚ e a
+  PORTA TRANCADA, juntos no fundo do mapa.
+
+COMBATE (porte da arena validada, números v1): o guardião tem o
+ciclo de pulos da arena (pausa 0,7s / avanço 0,6s a 2,4 u/s,
+passo sonoro a cada 0,9u) e DORME até o Buscador entrar no
+alcance da vista dele (9u — ele guarda a sala, não o mapa). Corpo
+grande (raio 0,7), 60 de vida = 6 golpes de 10 (provisório: é o
+guardião; o slime básico dos números v1 tem 30). O golpe (Ctrl
+direito, ritmo 0,35s, custo 4 de energia) procura o alvo por UMA
+régua só: o de centro mais próximo dentro do alcance — objeto
+quebrável ou o slime (o alcance dele soma o raio do corpo: a
+picareta acerta a borda), sempre com linha de visão. Contato:
+12 de dano, com o fôlego de 0,8s da arena. A apresentação e os
+cues são os da arena, na língua da mina: o slime é anunciado ao
+entrar em vista, com a direção pelos OITO VENTOS DO MAPA;
+rangeCue quando ele entra no alcance do golpe; dangerCue
+quando entra no raio de contato (mais a margem). Os sons são os
+da arena (enemyStep espacializado no ouvinte relativo ao mapa,
+enemyHit, enemyDied).
+
+MORTE: o dano de COMBATE pode zerar a vida (o piso de 1 continua
+valendo para armadilha e ambiente — situação de tutorial não
+mata, o guardião mata). Cair no exame é REPROVAR: o mapa
+recomeça do zero (vida, energia, guardião, baú e porta como
+nasceram), com o anúncio "Você caiu. O exame recomeça." Nenhum
+outro sistema de penalidade existe ainda.
+
+A CHAVE E A PORTA: o baú da sala do guardião guarda A CHAVE
+(abrir anuncia a chave e levanta state.hasKey; o H ganha a linha
+"Chave: sim/não"). A porta de saída nasce TRANCADA: o Enter ao
+lado dela sem a chave dispara 'door-locked' — o anúncio
+"Trancada. Precisa de uma chave." e a fechadura soando o WAV de
+toque de metal (bump-metal) na posição da porta, reusado como
+ele é, sem distorcer nada. Com a chave, o Enter destranca
+('door-unlocked') e abrir conclui o exame. O cadeado é desenhado
+como um quadrado dourado no painel da porta enquanto ela está
+trancada; o slime é um blob verde grande — arte placeholder
+declarada, como todo o visual desta fase.
+
+DIÁLOGOS: só dois — a abertura do Armando (avisa do guardião,
+só mundo) e o fechamento ao concluir. As linhas atuais são
+PLACEHOLDERS MÍNIMOS de propósito: a voz definitiva do Armando
+é uma fatia própria do designer, e ninguém inventa a
+personalidade dele aqui. E o exame NÃO tem diálogo de instrução
+nenhum: entrar no mapa 4 aposenta os tópicos de lição da sessão
+(porta, armadilha, sítio) — nem a lição do sítio aparece: o
+minigame do exame abre direto.
+
 ## Números v1 — skills e Truques (aprovado)
 
 - Energia das skills-núcleo: Avaliar 3 por uso; Coletar 5 por coleta;
