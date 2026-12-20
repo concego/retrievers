@@ -120,6 +120,14 @@ const TOUCH_TYPES = new Set([...INTERACTIVE_TYPES, 'chest-open']);
 // simulação também mantém state.objectsInView (a lista viva dos
 // objetos visíveis), que o controlador usa para os bips repetidos.
 export const VIEW_RADIUS = 6.0;
+// Histerese do ANÚNCIO de proximidade (correção A, 19/12/2026):
+// entrar a VIEW_RADIUS anuncia — TODA entrada, não só a primeira
+// (regra do designer: "se o jogador quiser ficar saindo e voltando
+// pra ouvir algo, é escolha do jogador"). O rearme é sair de
+// verdade: o alvo só sai do conjunto de anunciados além de
+// VIEW_RADIUS + ANNOUNCE_HYSTERESIS, para a borda do raio não
+// virar metralhadora de anúncios a cada passo de vai-e-volta.
+export const ANNOUNCE_HYSTERESIS = 0.3;
 // Alcance do Enter para o baú: baú é GRANDE — estando a até esta
 // distância do centro dele, o Enter abre, de qualquer direção.
 export const CHEST_REACH = 1.9;
@@ -259,8 +267,8 @@ function systemsBase(cols, rows) {
     // Rochas escaváveis dentro do campo de visão NESTE passo:
     // [{ col, row, x, y }] — a lista viva paralela à objectsInView,
     // recalculada a cada update(); é ela que alimenta os bips
-    // repetidos da rocha no controlador, e a TRANSIÇÃO (a rocha que
-    // entra na lista) é o evento 'near-rock'.
+    // repetidos da rocha no controlador, e a ENTRADA da rocha no
+    // conjunto state.announcedRocks é o evento 'near-rock'.
     rocksInView: [],
   };
 }
@@ -292,6 +300,13 @@ export function createMineState(level = 1) {
     // corrida do nível — chaves "nível:col,row", para nunca vazar
     // entre níveis.
     discoveredObjects: {},
+    // Conjuntos de proximidade JÁ anunciados (objetos e rochas):
+    // a chave entra ao cruzar VIEW_RADIUS (e o anúncio dispara) e
+    // só sai além de VIEW_RADIUS + ANNOUNCE_HYSTERESIS — é o que
+    // faz o anúncio se repetir a cada ENTRADA, sem travar na
+    // primeira vez (ver os blocos de campo de visão no update()).
+    announcedObjects: {},
+    announcedRocks: {},
     // Objetos interativos dentro do campo de visão NESTE passo:
     // [{ kind, col, row, x, y }] — recalculado a cada update(); o
     // controlador o lê para os bips repetidos de proximidade.
@@ -350,6 +365,8 @@ function createLevel2State() {
     exit: { col: LEVEL2.exit.col, row: LEVEL2.exit.row, revealed: true, armed: true, buried: false },
     player: createPlayer(LEVEL2.spawn, LEVEL2.facing),
     discoveredObjects: {},
+    announcedObjects: {},
+    announcedRocks: {},
     objectsInView: [],
   };
 }
@@ -480,6 +497,8 @@ function createLevel3State() {
     exit: { col: LEVEL3.exit.col, row: LEVEL3.exit.row, revealed: true, armed: true, buried: false },
     player: createPlayer(LEVEL3.spawn, LEVEL3.facing),
     discoveredObjects: {},
+    announcedObjects: {},
+    announcedRocks: {},
     objectsInView: [],
   };
   // O kit do Armando: um elixir de cada, entregue na abertura.
@@ -496,6 +515,18 @@ function cellAt(grid, col, row) {
 
 function cellOf(x, y) {
   return { col: Math.floor(x / CELL), row: Math.floor(y / CELL) };
+}
+
+// A ÚNICA conversão de célula para mundo: o centro da célula em
+// unidades de mundo. TODA posição que sai da simulação nasce aqui —
+// e no controlador, toda posição entregue à camada de áudio passa
+// por ela. Coordenada de célula crua (col, row) entregue como se
+// fosse mundo nasceria no lugar errado do mapa e o som apontaria
+// para onde não deve (auditoria de áudio da rodada de correções A,
+// 19/12/2026: a varredura de TODOS os pontos de chamada confirmou
+// que é esta a conversão certa — centro da célula, vezes CELL).
+export function cellToWorld(col, row) {
+  return { x: (col + 0.5) * CELL, y: (row + 0.5) * CELL };
 }
 
 function isSolid(grid, col, row) {
@@ -691,28 +722,27 @@ function triggerTrap(state, events, col, row) {
   cell.content = null; // disparou: o conteúdo se consumiu
 }
 
-// A rocha que o Espaço alcança: a célula 'rock' de centro mais
-// próximo dentro de OBJECT_REACH, com preferência forte pelas que
-// estão no hemisfério do olhar (a rocha "à frente") — mesma régua
-// generosa do golpe: encostou na parede certa, o verbo acha o alvo.
+// A rocha que o Espaço alcança: a célula 'rock' de centro MAIS
+// PRÓXIMO dentro de OBJECT_REACH — a régua do golpe, sem exceção:
+// encostou, o verbo acha o alvo. (A versão anterior dava uma
+// preferência forte ao hemisfério do olhar, com penalidade de +100
+// para a rocha "atrás" do olhar: andando AO LONGO do muro — o
+// jeito natural de chegar às rochas do Muro B —, a rocha ao lado
+// caía no hemisfério errado e o Espaço não a achava nunca. Foi o
+// "só consegui escavar a primeira rocha; as outras não dá para
+// interagir" do playtest. Correção A, 19/12/2026.)
 function findRockTarget(state) {
   const { player, grid } = state;
   let best = null;
-  let bestScore = Infinity;
+  let bestDist = Infinity;
   for (let row = 0; row < grid.length; row++) {
     for (let col = 0; col < grid[0].length; col++) {
       const cell = grid[row][col];
       if (cell.type !== 'rock') continue;
-      const cx = (col + 0.5) * CELL;
-      const cy = (row + 0.5) * CELL;
-      const d = Math.hypot(player.x - cx, player.y - cy);
-      if (d > OBJECT_REACH) continue;
-      const dot = d > 1e-9
-        ? ((cx - player.x) * player.facing.x + (cy - player.y) * player.facing.y) / d
-        : 1;
-      const score = (dot >= 0 ? 0 : 100) + d;
-      if (score < bestScore) {
-        bestScore = score;
+      const c = cellToWorld(col, row);
+      const d = Math.hypot(player.x - c.x, player.y - c.y);
+      if (d <= OBJECT_REACH && d < bestDist) {
+        bestDist = d;
         best = { col, row, cell };
       }
     }
@@ -1056,14 +1086,17 @@ export function update(state, input, dt) {
 
   // Começar: um aperto, com energia e sem exaustão. (Se o aperto
   // serviu para cancelar, não recomeça no mesmo passo.) O ALVO da
-  // escavação, por prioridade (o padrão do documento de design:
-  // havendo chão escavável sob os pés, ele ganha; senão, a rocha):
+  // escavação, por prioridade (correção A do playtest, 19/12/2026:
+  // a ROCHA ao alcance passou à frente do chão — a rocha é sólida,
+  // cava-se ENCOSTADO nela como se golpeia um objeto, e era a
+  // prioridade antiga, chão primeiro, que a tornava inalcançável
+  // quando havia terra escavável sob os pés):
   // 1. um SÍTIO aberto e não resolvido sob os pés — o Espaço reentra
   //    no minigame dele, sem cavar de novo;
-  // 2. o CHÃO escavável sob os pés (a escavação da Fatia 1);
-  // 3. a ROCHA à frente dentro de OBJECT_REACH — o mesmo verbo
-  //    (Espaço em toggle) cavando a face da parede, encostado nela;
-  //    sítio aberto na rocha também reentra no minigame.
+  // 2. a ROCHA dentro de OBJECT_REACH (a mais próxima) — o mesmo
+  //    verbo (Espaço em toggle) cavando a face da parede, encostado
+  //    nela; sítio aberto na rocha também reentra no minigame;
+  // 3. o CHÃO escavável sob os pés (a escavação da Fatia 1).
   // Célula CONGELADA (gelo) não cava sem o efeito do urso ativo:
   // o aperto é recusado com evento próprio, uma vez por aperto.
   if (!player.digging && !canceledDig && input.digPressed && !player.exhausted && player.energy > 0) {
@@ -1077,9 +1110,6 @@ export function update(state, input, dt) {
     };
     if (hereCell && hereCell.site && !hereCell.siteResolved) {
       enterMinigame(state, events, hereCell, here.col, here.row);
-    } else if (hereCell && hereCell.type === 'diggable') {
-      if (isFrozen(state, hereCell) && !effectActive(state, 'bear')) refuseFrozen(here.col, here.row);
-      else startDig(here.col, here.row);
     } else {
       const rock = findRockTarget(state);
       if (rock) {
@@ -1090,6 +1120,9 @@ export function update(state, input, dt) {
         } else {
           startDig(rock.col, rock.row);
         }
+      } else if (hereCell && hereCell.type === 'diggable') {
+        if (isFrozen(state, hereCell) && !effectActive(state, 'bear')) refuseFrozen(here.col, here.row);
+        else startDig(here.col, here.row);
       }
     }
   }
@@ -1496,17 +1529,21 @@ export function update(state, input, dt) {
   // --- Campo de visão: o que é interativo se anuncia de LONGE ---
   // O modelo é o do mod de PoE2 do designer: tudo que é interativo
   // emite aviso para o jogador poder ir até ele OU desviar. Quando o
-  // centro do jogador entra a VIEW_RADIUS do centro de uma célula
-  // interativa ainda não descoberta (caixa, barril, baú fechado,
-  // parede rachada), 'near-object' dispara com firstTime true — o
-  // controlador toca o material e anuncia o nome. Objeto já
-  // descoberto NÃO dispara 'near-object' de novo ao reaproximar: a
-  // identidade dele se reobtém encostando ('object-touch'), batendo
-  // ('wall-bump') ou ouvindo o bip repetido dele (abaixo).
+  // centro do jogador ENTRA a VIEW_RADIUS do centro de uma célula
+  // interativa (caixa, barril, baú fechado, parede rachada),
+  // 'near-object' dispara — e dispara a CADA entrada, não só na
+  // primeira da corrida (correção A do designer, 19/12/2026: o
+  // anúncio de proximidade travado em "uma vez" estava errado;
+  // sair e voltar para ouvir de novo é escolha do jogador). O
+  // rearme é a SAÍDA de verdade: o objeto só sai do conjunto de
+  // anunciados (state.announcedObjects) além de VIEW_RADIUS +
+  // ANNOUNCE_HYSTERESIS, ou quando deixa de ser interativo
+  // (quebrou, abriu). O campo firstTime segue no evento pelo nome:
+  // para o controlador, toda entrada é "a vez de anunciar o nome".
   // A MESMA varredura mantém state.objectsInView: a lista viva de
-  // TODOS os interativos dentro do campo de visão neste passo
-  // (descobertos ou não), com a posição do centro da célula — é ela
-  // que alimenta os bips repetidos de proximidade no controlador.
+  // TODOS os interativos dentro do campo de visão neste passo, com
+  // a posição do centro da célula (via cellToWorld) — é ela que
+  // alimenta os bips repetidos de proximidade no controlador.
   // Objeto destruído ou baú aberto muda de tipo e sai da lista
   // sozinho no passo seguinte.
   {
@@ -1514,16 +1551,22 @@ export function update(state, input, dt) {
     for (let row = 0; row < grid.length; row++) {
       for (let col = 0; col < grid[0].length; col++) {
         const cell = grid[row][col];
-        if (!INTERACTIVE_TYPES.has(cell.type)) continue;
-        const cx = (col + 0.5) * CELL;
-        const cy = (row + 0.5) * CELL;
-        const d = Math.hypot(player.x - cx, player.y - cy);
-        if (d > VIEW_RADIUS) continue;
-        inView.push({ kind: cell.type, col, row, x: cx, y: cy });
-        const dKey = `${state.level}:${col},${row}`;
-        if (!state.discoveredObjects[dKey]) {
-          state.discoveredObjects[dKey] = true;
-          events.push({ type: 'near-object', kind: cell.type, col, row, firstTime: true });
+        const key = `${col},${row}`;
+        if (!INTERACTIVE_TYPES.has(cell.type)) {
+          delete state.announcedObjects[key];
+          continue;
+        }
+        const c = cellToWorld(col, row);
+        const d = Math.hypot(player.x - c.x, player.y - c.y);
+        if (d <= VIEW_RADIUS) {
+          inView.push({ kind: cell.type, col, row, x: c.x, y: c.y });
+          if (!state.announcedObjects[key]) {
+            state.announcedObjects[key] = true;
+            state.discoveredObjects[`${state.level}:${col},${row}`] = true;
+            events.push({ type: 'near-object', kind: cell.type, col, row, firstTime: true });
+          }
+        } else if (d > VIEW_RADIUS + ANNOUNCE_HYSTERESIS) {
+          delete state.announcedObjects[key];
         }
       }
     }
@@ -1535,25 +1578,32 @@ export function update(state, input, dt) {
   // a rocha, não; quem joga pelo ouvido não sabia onde ela estava.
   // A rocha entra na MESMA disciplina dos objetos interativos: a
   // lista viva state.rocksInView alimenta os bips repetidos dela no
-  // controlador, e a APROXIMAÇÃO dispara 'near-rock' — uma vez por
-  // aproximação: a rocha que SAI do campo de visão rearma o aviso, e
-  // voltar a enxergá-la anuncia de novo (o controlador toca o toque
-  // dela e anuncia "Rocha escavável."). Rocha cavada vira 'dug'
-  // (alcova) e sai da lista sozinha: não é mais escavável.
+  // controlador, e a ENTRADA no raio dispara 'near-rock' — a CADA
+  // entrada (correção A, 19/12/2026: a mesma regra dos objetos;
+  // o controlador toca o toque dela e anuncia "Rocha escavável.").
+  // O rearme é a saída além de VIEW_RADIUS + ANNOUNCE_HYSTERESIS,
+  // ou a rocha virar 'dug' (alcova) ao ser cavada — aí ela sai das
+  // duas listas sozinha: não é mais escavável.
   {
-    const prevKeys = new Set(state.rocksInView.map((r) => `${r.col},${r.row}`));
     const inViewRocks = [];
     for (let row = 0; row < grid.length; row++) {
       for (let col = 0; col < grid[0].length; col++) {
         const cell = grid[row][col];
-        if (cell.type !== 'rock') continue;
-        const cx = (col + 0.5) * CELL;
-        const cy = (row + 0.5) * CELL;
-        const d = Math.hypot(player.x - cx, player.y - cy);
-        if (d > VIEW_RADIUS) continue;
-        inViewRocks.push({ col, row, x: cx, y: cy });
-        if (!prevKeys.has(`${col},${row}`)) {
-          events.push({ type: 'near-rock', col, row });
+        const key = `${col},${row}`;
+        if (cell.type !== 'rock') {
+          delete state.announcedRocks[key];
+          continue;
+        }
+        const c = cellToWorld(col, row);
+        const d = Math.hypot(player.x - c.x, player.y - c.y);
+        if (d <= VIEW_RADIUS) {
+          inViewRocks.push({ col, row, x: c.x, y: c.y });
+          if (!state.announcedRocks[key]) {
+            state.announcedRocks[key] = true;
+            events.push({ type: 'near-rock', col, row });
+          }
+        } else if (d > VIEW_RADIUS + ANNOUNCE_HYSTERESIS) {
+          delete state.announcedRocks[key];
         }
       }
     }
@@ -1633,9 +1683,8 @@ export function scanPassagePoints(state) {
   for (let row = 0; row < grid.length; row++) {
     for (let col = 0; col < grid[0].length; col++) {
       if (isSolid(grid, col, row)) continue; // a brecha é uma célula livre
-      const cx = (col + 0.5) * CELL;
-      const cy = (row + 0.5) * CELL;
-      if (Math.hypot(cx - player.x, cy - player.y) > VIEW_RADIUS) continue;
+      const c = cellToWorld(col, row);
+      if (Math.hypot(c.x - player.x, c.y - player.y) > VIEW_RADIUS) continue;
       // Flancos: só parede (isWallFlank).
       const fn = isWallFlank(grid, col, row - 1);
       const fs = isWallFlank(grid, col, row + 1);
@@ -1659,7 +1708,7 @@ export function scanPassagePoints(state) {
         (fe && fw && tn && ts) || // brecha em muro horizontal
         (fne && fsw && tnw && tse) || // fresta diagonal NE-SO
         (fnw && fse && tne && tsw); // fresta diagonal NO-SE
-      if (flanked) points.push({ col, row, x: cx, y: cy });
+      if (flanked) points.push({ col, row, x: c.x, y: c.y });
     }
   }
   return points;
