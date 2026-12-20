@@ -59,6 +59,17 @@ const FILES = {
   digTreasure: 'dig-treasure.wav', // o tesouro EXTRAÍDO (legado)
   digEmpty: 'dig-empty.wav', // cavou e NÃO achou nada (legado): o som diz, a voz cala
   levelTheme: 'level-theme.wav', // o TEMA das fases do jogo antigo (porte da música, 20/12/2026): toca em loop nas fases da mina
+  // Os três temas NOVOS, compostos no Genny para este jogo (fatia
+  // da tela inicial, 20/12/2026) — a atribuição é do designer, que
+  // ouviu os três candidatos e gostou dos três: B virou o tema do
+  // TÍTULO (title-theme), A o tema da GUILDA (guild-theme) e C o
+  // tema das BOAS-VINDAS da guilda (welcome-theme). Só o do título
+  // é ligado nesta fatia; guilda e boas-vindas são ativos com
+  // atribuição registrada, para as fatias deles. As receitas
+  // (specs do Genny) moram em prototype/audio/specs/.
+  titleTheme: 'title-theme.wav', // tema da TELA INICIAL (candidato B: jornada, 138 BPM)
+  guildTheme: 'guild-theme.wav', // tema da GUILDA (candidato A: heroico) — uso futuro
+  welcomeTheme: 'welcome-theme.wav', // tema das BOAS-VINDAS (candidato C: varredura) — uso futuro
 };
 
 // ---- Preferências de volume (porte do jogo antigo) ----
@@ -172,6 +183,13 @@ export function createAudio() {
   let musicGain = null;
   let musicSource = null;
   let musicWanted = false;
+  // A FAIXA atual do canal de música (fatia da tela inicial): o
+  // canal toca UMA faixa em loop por vez e a troca é um CORTE SECO
+  // na fronteira — o tema do título nos menus, o tema das fases
+  // dentro do jogo (startMusic com outro nome troca; sem nome,
+  // mantém a faixa escolhida). Nasce no tema das fases por
+  // compatibilidade com quem chama startMusic() sem argumento.
+  let musicTrack = 'levelTheme';
 
   function persistPrefs() {
     try {
@@ -264,30 +282,52 @@ export function createAudio() {
     return true;
   }
 
-  // ---- A música: o tema das fases, em loop ----
-  // UMA presença contínua por toda a mina: nasce quando o áudio
-  // destrava (primeiro gesto) com uma fase ativa — quem pede é o
-  // controlador (startMusic no unlock dele) — e NÃO reinicia nas
-  // transições de fase, NÃO para nos diálogos nem no minigame (o
-  // mundo pausa; a música é DA fase, segue tocando — a regra do
-  // jogo antigo, que só pausava a trilha no menu de pausa, adaptada:
-  // aqui ela roda durante o jogo da fase). Volume 0 não impede o
-  // nascimento: quem silencia é o GANHO do canal (como no antigo,
-  // em que baixar o slider zerava o volume do elemento, sem matá-
-  // lo) — subir o volume depois é só o ganho voltar. Parar de
-  // verdade é stopMusic(), para quando sair do contexto da mina;
-  // no fluxo do protótipo não há outra parada.
+  // ---- A música: UMA faixa em loop por vez, com troca ----
+  // Dentro de uma MESMA faixa, vale a regra do porte: UMA presença
+  // contínua — nasce quando o áudio destrava (primeiro gesto) com
+  // o contexto ativo (quem pede é o controlador, no unlock dele),
+  // NÃO reinicia nas transições de fase, NÃO para nos diálogos nem
+  // no minigame (o mundo pausa; a música é DA fase, segue tocando —
+  // a regra do jogo antigo, que só pausava a trilha no menu de
+  // pausa, adaptada: aqui ela roda durante o jogo da fase). Volume
+  // 0 não impede o nascimento: quem silencia é o GANHO do canal
+  // (como no antigo, em que baixar o slider zerava o volume do
+  // elemento, sem matá-lo) — subir o volume depois é só o ganho
+  // voltar. Parar de verdade é stopMusic(), para quando sair do
+  // contexto da mina; no fluxo do protótipo não há outra parada.
+  // A TROCA de faixa (fatia da tela inicial) é um CORTE SECO na
+  // fronteira: startMusic('titleTheme') nos menus, startMusic(
+  // 'levelTheme') ao entrar no jogo — a fonte velha para e a nova
+  // nasce; sem crossfade, como os jogos da época faziam ao trocar
+  // de tela. Pedir a faixa que já está escolhida não troca nada
+  // (é o que mantém as transições de fase sem reinício).
   function maybeStartMusic() {
-    if (!musicWanted || musicSource || !ctx || !ready || !buffers.levelTheme) return;
+    if (!musicWanted || musicSource || !ctx || !ready || !buffers[musicTrack]) return;
     if (ctx.state !== 'running') return;
     musicSource = ctx.createBufferSource();
-    musicSource.buffer = buffers.levelTheme;
+    musicSource.buffer = buffers[musicTrack];
     musicSource.loop = true;
     musicSource.connect(musicGain);
     musicSource.start();
   }
 
-  function startMusic() {
+  function startMusic(track) {
+    if (track && Object.prototype.hasOwnProperty.call(FILES, track) && track !== musicTrack) {
+      // Troca de faixa: a fonte atual para AGORA (corte seco) e a
+      // faixa nova nasce em seguida, se o canal já puder tocar —
+      // se ainda não puder (preload ou desbloqueio pendentes), ela
+      // nasce quando maybeStartMusic for chamado de novo, já com
+      // a faixa nova escolhida.
+      if (musicSource) {
+        try {
+          musicSource.stop();
+        } catch {
+          // fonte já parada: nada a fazer
+        }
+        musicSource = null;
+      }
+      musicTrack = track;
+    }
     musicWanted = true;
     maybeStartMusic();
   }
@@ -442,11 +482,18 @@ export function createAudio() {
     unlock,
     setListener,
     // Música e volumes (porte do jogo antigo): o controlador pede
-    // a música no unlock; a futura tela de opções se liga nos
+    // a música no unlock, com a faixa da tela dele (startMusic(
+    // 'titleTheme' | 'levelTheme') — a troca é corte seco; sem
+    // faixa, mantém a escolhida). A tela de opções se liga nos
     // volumes por esta API — get devolve uma CÓPIA, set valida,
-    // persiste e aplica no ganho NA HORA.
+    // persiste e aplica no ganho NA HORA. getMusicTrack expõe a
+    // faixa escolhida (a costura das suítes confere a troca por
+    // ela e pela fonte gravada).
     startMusic,
     stopMusic,
+    getMusicTrack() {
+      return musicTrack;
+    },
     getPrefs() {
       return { musicVolume: prefs.musicVolume, sfxVolume: prefs.sfxVolume };
     },
