@@ -828,6 +828,64 @@ O que esta decisão muda é QUANDO o bip toca.
   bipava "um pouco antes" do caminho de verdade, e era essa a
   confusão que sobrava nos sons de caminho.
 
+## Opções de acessibilidade — dicas sonoras e leitor de telas (decidido em 20/12/2026)
+
+Dois interruptores, no MESMO registro de preferências dos
+volumes (`miner-roguelike.preferences.v1`), mudáveis a qualquer
+hora em **Opções → Acessibilidade** (a tela é fatia futura e se
+liga na mesma API — `getAccessibility`/`setSoundCues`/
+`setScreenReader` em audio.js; nesta fatia não há interface):
+
+- **Dicas sonoras** (`soundCues`): desligadas, calam SÓ a camada
+  de ORIENTAÇÃO — farol da saída, bips repetidos e toques de
+  descoberta de objetos e rochas, bips de alinhamento das
+  passagens e o cue do chão escavável. NÃO são dicas (e nunca
+  calam): passos, cavar/quebrar/bater, sons de zona e de
+  armadilha, sons do inimigo, baú e porta, tiques de interface e
+  TODOS os sons do minigame — lá o som é o jogo, não orientação.
+- **Leitor de telas** (`screenReader`): desligado, o aria-live
+  não recebe NADA — anúncios de proximidade, o status (H), os
+  anúncios de evento e as linhas de diálogo. A caixa de diálogo
+  continua DESENHANDO o texto na tela: o que cala é a voz
+  empurrada pelo jogo, não o texto — quem enxerga lê a caixa;
+  quem usa leitor o liga nas opções.
+
+**Os campos nascem AUSENTES do registro** — ausência quer dizer
+"a pessoa nunca escolheu", e é ela que destrava a semeadura. O
+valor EFETIVO se resolve assim, a cada boot:
+
+1. Campo salvo (a pessoa já mexeu no interruptor): é ele que
+   vale, até ela mudar de novo — nada é pra sempre, o menu muda
+   os dois quantas vezes ela quiser.
+2. Sem campo salvo: semeia a **DETECÇÃO** de leitor de telas.
+   Detectou → os dois LIGADOS. Não detectou → os dois
+   DESLIGADOS.
+
+A detecção: no Windows, NVDA e JAWS ligam a bandeira
+`SPI_GETSCREENREADER` do sistema; o anfitrião Tauri a lê (comando
+`screen_reader_active`, FFI para a user32 em
+`prototype/src-tauri`) e a página pergunta uma vez no boot, pela
+ponte de invoke. Sem ponte (navegador puro), fora do Windows,
+ou com o anfitrião em silêncio/erro, a resposta é "não
+detectado" — e a detecção **nunca trava o boot**.
+
+A regra de justiça é do designer, nas palavras dele: *"se os
+principais leitores são detectados, eu digo que o justo é que
+se não for detectado um, mantém desativadas as dicas e o
+toggle pro leitor"* — os principais leitores SÃO detectados,
+então não detectar é evidência de que não há leitor ativo, e o
+padrão honesto é desligado (quem enxerga não precisa nem da
+voz nem das dicas; quem usa um leitor fora da lista detectada
+liga os dois nas opções, uma vez, e a escolha salva passa a
+mandar).
+
+A semeadura é **só na memória**: ela nunca escreve os campos
+no registro. Só os setters escrevem — a mudança explícita da
+pessoa. Por isso um boot pode detectar diferente do anterior
+(trocou de máquina, abriu sem o leitor) e o padrão de quem
+nunca escolheu acompanha; e por isso a escolha salva, quando
+existe, é a única coisa estável entre boots.
+
 ## Pendentes (só implementação — o design fechou)
 
 - A CAMADA VISUAL é parte do jogo, não enfeite: os círculos da arena
