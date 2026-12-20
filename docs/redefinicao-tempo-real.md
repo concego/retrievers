@@ -497,6 +497,15 @@ cobrando cada sistema uma vez, sem aula:
   20/12/2026): ele guarda o baú de corpo presente, e não dá
   para saqueá-lo sem enfrentá-lo.
 
+LORE E ESCALA (Anderson, 20/12/2026): o guardião NÃO é uma slime
+comum — é uma slime MAIOR, INVOCADA PELO FELIX para o exame (daí os
+60 de vida contra os 30 da slime básica dos números v1). E as
+armadilhas do tutorial são a versão mansa: ELAS VÃO PIORANDO depois
+do tutorial. Consequência de balanceamento, decidida: no tutorial, a
+zona de veneno (20s × 3/s = 60 de orçamento total) é AMACIADOR contra
+o guardião, não ferramenta de matar — matar com veneno é coisa das
+armadilhas piores de depois.
+
 COMBATE (porte da arena validada, números v1): o guardião tem o
 ciclo de pulos da arena (pausa 0,7s / avanço 0,6s a 2,4 u/s,
 passo sonoro a cada 0,9u) e DORME até o Buscador entrar no
