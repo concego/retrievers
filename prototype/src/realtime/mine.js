@@ -992,7 +992,9 @@ function render() {
 //   avaliação depois do fôlego, se continuar estável e diferente
 //   do anunciado.
 // A varredura é um bip por brecha, NA POSIÇÃO da brecha, em ordem
-// horária (na tela) a partir da direção do olhar.
+// horária FIXA NO MAPA a partir do norte (norte → leste → sul →
+// oeste) — NADA é relativo ao olhar (regra final do designer,
+// 20/12/2026; ver passageScan).
 const PASSAGE_BEEP_GAP = 110; // ms entre os bips de uma varredura
 const PASSAGE_SWEEP_COOLDOWN = 800; // ms mínimos entre varreduras
 let lastPassageCellKey = null; // última célula onde o scanner rodou
@@ -1043,16 +1045,21 @@ function passageScan() {
   if (now - lastPassageSweepAt < PASSAGE_SWEEP_COOLDOWN) return; // adia, sem consumir
   lastAnnouncedPassageSet = new Set(keys);
   lastPassageSweepAt = now;
-  // Ordem horária na tela a partir do olhar: com o y para baixo, o
-  // ângulo atan2(dy, dx) CRESCE no sentido horário visto na tela —
-  // ordenar pela diferença angular a partir do ângulo do olhar
-  // varre frente → direita → trás → esquerda.
-  const facingAngle = Math.atan2(player.facing.y, player.facing.x);
-  const relAngle = (p) => {
-    const a = Math.atan2(p.y - player.y, p.x - player.x) - facingAngle;
+  // Ordem FIXA NO MAPA (regra final do designer, 20/12/2026:
+  // "nada deve ser relativo ao olhar"): a varredura corre em
+  // sentido HORÁRIO a partir do NORTE do mapa — norte → leste →
+  // sul → oeste — venha o último passo de onde vier. Com o y
+  // crescendo para o sul, o ângulo polar horário a partir do
+  // norte é atan2(dx, -dy): norte = 0, leste = π/2, sul = π,
+  // oeste = 3π/2. A POSIÇÃO de cada bip continua sendo a da
+  // brecha; o que é do mapa é a SEQUÊNCIA. Empate no mesmo raio
+  // (duas brechas na mesma direção): a mais perto bipa primeiro.
+  const mapAngle = (p) => {
+    const a = Math.atan2(p.x - player.x, -(p.y - player.y));
     return ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
   };
-  const ordered = [...points].sort((a, b) => relAngle(a) - relAngle(b));
+  const dist = (p) => Math.hypot(p.x - player.x, p.y - player.y);
+  const ordered = [...points].sort((a, b) => mapAngle(a) - mapAngle(b) || dist(a) - dist(b));
   passageBeeps = ordered.map((p, i) => ({ at: now + i * PASSAGE_BEEP_GAP, x: p.x, y: p.y }));
   passageSweepCount++;
   lastPassageSweep = [...keys];
