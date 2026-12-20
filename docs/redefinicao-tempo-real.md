@@ -185,6 +185,13 @@ quem enxerga e para quem não enxerga jogarem o mesmo jogo.
 - As missões se classificam em SERVIÇOS (os contratos gerados, o
   ganha-pão) e CAMPANHA (as missões fixas, feitas à mão, que
   carregam a lore do mundo).
+- A COMPOSIÇÃO de um mapa gerado é prevista — o cardápio do que
+  pode haver nele (conteúdos, armadilhas, tesouros, saídas) é
+  desenhado —, mas a LOCALIZAÇÃO de cada conteúdo é SORTEADA a
+  cada geração: saber o cardápio não é saber onde cada coisa
+  caiu. Os mapas do TUTORIAL são a exceção: fixos, feitos à mão,
+  porque são aula. (Registro do Anderson no playtest completo
+  das Fatias 1–3, 19/12/2026.)
 - Os biomas dos serviços vêm ALEATORIAMENTE, com uma regra
   anti-repetição: no máximo DUAS incidências seguidas do mesmo
   bioma — a próxima sorteada deve variar. Para liberar a missão
