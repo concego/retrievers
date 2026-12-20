@@ -1,0 +1,1 @@
+{"layers":[{"gain":0.7,"kind":"coin","params":{"freq":"B5","up":5,"wave":"square"},"type":"sfx"}],"max_loudness":-8,"normalize":-4,"out":"glint.wav","sr":44100,"tail":0.05}

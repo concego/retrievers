@@ -489,6 +489,95 @@ alugada. Os três abaixo são a prateleira por enquanto:
   está CONCLUÍDO e validado. Próxima fatia natural: o mapa 2 do
   tutorial (paredes, obstáculos e contêineres quebráveis/interativos).
 
+## Fatia 3 IMPLEMENTADA (19/12/2026) — o mapa de sistemas
+
+O tutorial ganhou um mapa ANTES do exame (o remix virou a parte 5):
+o mapa 3 ensina o que faltava — escavação com conteúdo, armadilhas
+e o minigame de tesouro. O exame (combate + chave) vem depois dele.
+
+### Escavação com conteúdo (chão e parede)
+
+- Células escaváveis escondem CONTEÚDO, invisível até a escavação
+  terminar: moedas (3 + 0..5, a faixa do jogo antigo), um elixir,
+  uma armadilha, um sítio de tesouro, ou nada. Achou, anuncia; não
+  achou, silêncio — a regra validada na Fatia 1.
+- PAREDE também se escava: a ROCHA é uma célula de parede escavável
+  com o mesmo verbo (Espaço em toggle), encostado nela, dureza 60
+  (o chão é 40). Prioridade: chão escavável sob os pés ganha da
+  rocha à frente. Rocha cavada vira ALCOVA pisável na linha do muro
+  (decisão do assistente, sinalizada para veto do Anderson).
+- A pista passiva do jogo antigo NÃO entrou nesta fatia.
+
+### Armadilhas redesenhadas (decisão do Anderson)
+
+Armadilha não é evento instantâneo: é uma SITUAÇÃO COM DURAÇÃO, e
+o elixir pareado é uma DECISÃO ESTRATÉGICA dentro dela — nunca um
+tapa-buraco. Disparam ao fim da escavação da célula que as esconde:
+
+- DANO: 18 instantâneos. A simples continua simples.
+- FOGO: explosão de 14 e a área 3×3 FICA QUEIMANDO por 20s (7 de
+  vida/s dentro dela). Na metade (10s), o fogo DESTROI o conteúdo
+  do que ainda estiver por cavar na zona — a corrida para salvar o
+  vizinho, gastar a salamandra ou dar a volta são as decisões.
+  Conteúdo destruído que o tremor já tinha revelado é anunciado;
+  o resto queima em silêncio.
+- VENENO: a área 3×3 fica TÓXICA por 20s (3 de vida/s dentro dela).
+  Sair e esperar, dar a volta, ou cruzar com o elixir do cavalo.
+- GELO: as 8 vizinhas ficam CONGELADAS por 30s. Célula congelada
+  não cava sem o efeito do urso, e pisar nela drena 4 de energia/s
+  (o traje segura o congelamento, não o esforço). O elixir do urso
+  age no JOGADOR — é o efeito dele que destrava a escavação.
+- TREMOR: a onda se espalha pelas 8 vizinhas UMA A UMA (0,35s por
+  célula, em ordem horária): 10 de dano se o Buscador estiver na
+  célula alcançada, REVELA o conteúdo das células que alcança
+  (anunciado com a direção) e DETONA (0,3s depois) as armadilhas
+  que alcançar — tremor é detonador em cadeia.
+- No tutorial, dano de armadilha/ambiente tem PISO de 1 de vida
+  (ainda não há sistema de morte; o corte é silencioso).
+
+### Elixires
+
+- Estado: contadores por tipo; o mapa 3 nasce com o KIT do Armando
+  (1 de cada). Teclas 1/2/3 bebem salamandra/urso/cavalo; efeito de
+  15s; beber sem estoque ou com o efeito já ativo é recusado sem
+  gastar. H anuncia contadores e o efeito ativo com os segundos
+  restantes. Salamandra anula o fogo (explosão e zona), urso
+  destrava o gelo e anula a drenagem, cavalo anula o veneno.
+
+### O minigame de desenterrar (Conceito 2, implementado)
+
+- A célula-sítio (tier 1–3 = comum/incomum/raro) abre o minigame:
+  grade 4×4 no chão, 4×3 na parede; cada ponto tem camada 2/1/0; a
+  peça ocupa tier+1 pontos conexos. O mundo PAUSA durante o
+  minigame.
+- Cavar ponto comum: perde a camada dele e faz a camada dos pontos
+  da peça vizinhos (ortogonais) cair em 1 — expor cavando EM VOLTA.
+  Cavar a peça sob camada grossa: só afina, com o tique metálico de
+  aviso. Cavar a peça sob camada fina ou exposta: PANCADA — a peça
+  perde 25% do valor e o colapso sobe 25 (cavada comum sobe 8).
+- Colapso em 100: no chão, o sítio é soterrado e o tesouro se
+  perde; na parede, desmorona sobre quem cava (15 de dano).
+  Extração (todos os pontos da peça em camada 0) paga o valor que
+  sobrou. Esc abandona com o sítio intacto; recavar reentra.
+- REGRA DE TIER (anti-desgaste, do Anderson): se o nível da
+  picareta for MAIOR que o tier do tesouro, não há minigame —
+  extração direta pelo valor cheio da raridade (comum 10–15,
+  incomum 25–35, raro 60–80). O minigame fica para o tier do seu
+  nível para cima. (A picareta é nível 1 fixo nesta fatia.)
+- As dicas são sonoras: a cavada muda com a camada, o tique
+  metálico denuncia a peça sob a fina, a trinca denuncia a pancada
+  e o brilho exposto toca com pan na coluna do ponto.
+
+### O mapa 3 (fixo, em bolsões)
+
+Entrada (kit) → bolso do chão (moedas/dano/vazia) → bolso da rocha
+(urso/tremor/moedas nas rochas do muro) → bolso do fogo (fogo com o
+elixir do cavalo e moedas na zona) → bolso do gelo (gelo ao lado
+das moedas congeláveis) → bolso do veneno (a mancha na rota da
+porta) → o sítio garantido tier 1 → a porta de saída (regras do
+mapa 2). Vida e energia restauram ao entrar, como entre os mapas
+1 e 2.
+
 ## Pendentes (só implementação — o design fechou)
 
 - A CAMADA VISUAL é parte do jogo, não enfeite: os círculos da arena

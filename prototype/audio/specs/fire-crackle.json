@@ -1,0 +1,1 @@
+{"layers":[{"gain":0.8,"kind":"fire","params":{"crackle":0.9,"dur":1.0,"seed":7},"type":"sfx"}],"max_loudness":-8,"normalize":-6,"out":"fire-crackle.wav","sr":44100,"tail":0.05}

@@ -27,7 +27,9 @@
     <li>Espaço (apertar uma vez): começa a cavar o chão sob os pés, quando estiver sobre uma área escavável — a escavação continua sozinha até terminar, sem segurar a tecla. Apertar o Espaço de novo, ou andar, interrompe o processo (o que já foi cavado fica cavado: recomeçar no mesmo lugar retoma de onde parou). Um trecho comum leva cerca de 4 segundos e consome energia; cavar até a energia zerar deixa você exausto até recuperar o fôlego.</li>
     <li>Ctrl direito (apertar uma vez): golpeia com a picareta. O golpe procura o alvo sozinho: o objeto quebrável mais próximo ao seu alcance (parede quebrável, caixa, barril) leva a pancada — não precisa estar na mira exata nem olhando para ele. Quebrar abre caminho e entrega o conteúdo do contêiner; cada golpe custa energia. O baú NÃO quebra com golpe: ele nem sente.</li>
     <li>Enter: interagir. O baú é grande: estando perto dele (a até uma célula e meia, de qualquer lado), o Enter o abre, com a mão. A porta de saída do mapa 2 é a mesma conversa: ao lado dela, o Enter a abre.</li>
-    <li>H: anuncia sua vida e sua energia.</li>
+    <li>1, 2 e 3 (mapa 3): beber elixires — 1 é o elixir da salamandra, 2 o do urso, 3 o do cavalo. Um aperto bebe um elixir, se você tiver, e o efeito dura 15 segundos. Beber com o efeito já ativo, ou sem ter o elixir, não gasta nada.</li>
+    <li>Esc (no minigame de desenterrar): abandona o sítio por enquanto. Ele fica exatamente como você o deixou — camadas, dano e medidor de colapso — e cavar a célula de novo reabre o minigame nele.</li>
+    <li>H: anuncia sua vida e sua energia. No mapa 3, anuncia também quantos elixires você tem e qual efeito está ativo, com os segundos que faltam.</li>
     <li>Botão Reiniciar: recomeça o nível atual.</li>
   </ul>
 
@@ -47,6 +49,39 @@
     a porta é concluir o mapa. Tem até uma área
     escavável, para a aula do nível 1 não ficar órfã.
   </p>
+
+  <h2>Mapa 3 — o mapa de sistemas</h2>
+  <p>
+    Concluindo o mapa 2, o Armando entrega um kit de elixires (um de
+    cada) e leva você ao mapa 3: o mapa onde a escavação ganha
+    CONTEÚDO e a mina morde de volta. Daqui em diante, cavar esconde
+    coisas — moedas, elixires, armadilhas e brilhos maiores — e nem
+    toda coisa é boa.
+  </p>
+  <ul>
+    <li><strong>Conteúdo escondido:</strong> células escaváveis do chão E rochas na linha dos muros guardam conteúdo invisível até a escavação terminar. Rocha se cava com o mesmo Espaço, encostado nela (se o chão sob os seus pés também cavar, ele tem prioridade); a rocha cavada vira uma alcova onde dá para entrar. Achou algo, o jogo anuncia; não achou, o silêncio é a resposta.</li>
+    <li><strong>Armadilhas disparam ao cavar:</strong> a armadilha mora dentro da célula e acorda quando a escavação dela termina. Dano: 18 de vida na hora. Fogo: explode (14) e a área em volta FICA QUEIMANDO por 20 segundos — ficar no fogo custa 7 de vida por segundo, e na metade do tempo o fogo destrói o conteúdo do que ainda estiver por cavar na zona. Veneno: a área fica tóxica por 20 segundos, a 3 de vida por segundo. Gelo: congela tudo ao redor por 30 segundos — célula congelada não cava e pisar nela drena 4 de energia por segundo. Tremor: uma onda se espalha célula a célula ao redor — 10 de dano se alcançar a célula onde você está, REVELA o conteúdo das células que alcança e DETONA as armadilhas que estiverem no caminho dela.</li>
+    <li><strong>Elixires são estratégia, não remédio:</strong> salamandra (tecla 1) anula o fogo — a explosão e o preço de ficar na zona — por 15 segundos; urso (tecla 2) permite cavar células congeladas e anula a drenagem do frio enquanto dura; cavalo (tecla 3) anula o veneno. A decisão é gastar antes, esperar a zona passar ou dar a volta.</li>
+    <li><strong>O brilho maior é um sítio de tesouro:</strong> cavar uma célula pode revelar algo brilhante, maior que moedas — aí o jogo entra no minigame de desenterrar, descrito na próxima seção. Se a sua picareta já estiver acima do tier do tesouro, ele sai direto, sem minigame: a recompensa de ter subido a ferramenta.</li>
+    <li><strong>A saída</strong> continua sendo uma porta: sólida, com farol desde o começo, e o Enter ao lado dela abre e conclui o mapa.</li>
+  </ul>
+
+  <h2>O minigame de desenterrar</h2>
+  <p>
+    O sítio é uma grade pequena de pontos de rocha (4×4 no chão,
+    4×3 na parede). Cada ponto tem uma camada: rocha GROSSA, rocha
+    FINA ou ABERTO. Escondido sob a rocha há um tesouro ocupando
+    alguns pontos ligados. As setas ou WASD movem o cursor — cada
+    movimento anuncia o ponto sob ele ("rocha grossa", "rocha fina",
+    "aberto", "brilho exposto") — e o Espaço cava o ponto do cursor:
+  </p>
+  <ul>
+    <li>Cavar um ponto comum tira a camada dele e faz a camada dos pontos de TESOURO vizinhos (nos quatro lados) desmoronar em um nível — é cavando EM VOLTA que a peça se expõe sem apanhar.</li>
+    <li>Cavar direto sobre o tesouro com a rocha grossa só afina a camada — e o tique metálico avisa que tem peça bem embaixo da fina.</li>
+    <li>Cavar sobre o tesouro com a camada fina, ou já exposto, é PANCADA: a peça trinca, perde 25% do valor, e o medidor de colapso salta.</li>
+    <li>Cada cavada comum soma 8 ao medidor de colapso; cada pancada, 25. O medidor em 100 desmorona o sítio: no chão, o tesouro é soterrado e se perde; na parede, o desabamento cai em quem está cavando (15 de dano).</li>
+    <li>Quando TODOS os pontos da peça estão expostos (camada zero), o tesouro é extraído pelo valor que sobrou das pancadas. O Esc abandona o sítio no estado em que está; cavar a célula outra vez retoma de onde parou.</li>
+  </ul>
 
   <h2>Objetivo</h2>
   <p>
@@ -74,6 +109,10 @@
     <li>Baú aberto: a trava que solta, a aldrava pesada e um toque de madeira — o som do baú abrindo, junto do anúncio do conteúdo — o baú se abre com o Enter, nunca com a picareta.</li>
     <li>Porta do mapa 2: a saída do mapa 2 é uma porta, e concluir o mapa é abri-la com o Enter, estando ao lado dela — trava, o giro da folha e o peso dela assentando, no lugar do bip duplo de conclusão do nível 1 (lá a saída é um buraco cavado, sem porta). Ao entrar no alcance da porta pela primeira vez, o jogo avisa: “Você chegou à porta de saída. Aperte Enter para abrir.”</li>
     <li>Passagens: bip é passagem de verdade — uma BRECHA NO MURO dentro do seu campo de visão: porta na parede, boca de corredor. Só parede faz brecha: caixa ou barril encostado no muro NÃO é passagem (quebrou o barril, acabou a "passagem") — objeto tem o bip próprio dele. O bip nasce NA POSIÇÃO da brecha, como o vento assobiando pela fresta; quando há mais de uma, os bips saem em ordem horária a partir da direção para onde você está olhando. Chão aberto de sala não é passagem e não bipa: é só o longe da parede, e disso você não precisa de aviso. E a varredura espera o leque de brechas ao seu redor se FIRMAR antes de tocar: roçar a parede faz brecha entrar e sair de vista piscando, e piscar não vira bip — só vira bip o que fica.</li>
+    <li>Armadilhas (mapa 3): cada uma tem o som dela ao disparar — a explosão do fogo, o chiado do veneno, o estalo do gelo, o estrondo do tremor — e o anúncio diz qual foi e o que ela faz. A área em chamas continua CREPITANDO enquanto queima (o som nasce na zona: dá para ouvi-la de fora), e a área tóxica chia baixinho a cada poucos segundos.</li>
+    <li>Tremor revelando: quando a onda do tremor alcança uma célula com conteúdo, o jogo anuncia o que é e em que direção está de você ("O tremor revelou moedas ao nordeste"). Se o fogo depois destruir um conteúdo que o tremor revelou, a perda também é anunciada — era patrimônio sabido.</li>
+    <li>Elixir bebido: um gole curto e molhado, com o anúncio do elixir e dos 15 segundos. O fim do efeito também é anunciado.</li>
+    <li>No minigame de desenterrar: a cavada soa mais aguda conforme a camada do ponto afina; o TIQUE METÁLICO avisa que tem tesouro bem embaixo da camada fina (cavar ali de novo é pancada); a TRINCA é o som da peça apanhando; e quando um ponto da peça se expõe, o BRILHO toca com o pan na coluna dele — esquerda e direita do sítio se ouvem.</li>
   </ul>
 
   <canvas id="view" width="640" height="480"
