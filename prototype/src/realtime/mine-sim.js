@@ -536,6 +536,55 @@ function isSolid(grid, col, row) {
   return !cell || SOLID_TYPES.has(cell.type) || cell.isDoor;
 }
 
+// ---- Linha de visão: o som NÃO atravessa parede (Correção B) ----
+// Regra do designer: "os sons atravessando paredes atrapalham
+// bastante — aconteceu com tudo". A camada de DESCOBERTA (anúncios
+// de proximidade, bips repetidos, farol da saída, pontos de
+// passagem) e a PROCURA de alvos (golpe, escavação de rocha) só
+// enxergam o que tem linha de visão desobstruída. Quem bloqueia a
+// vista é a ARQUITETURA: parede comum, parede quebrável e a PORTA
+// fechada. Objetos (caixa, barril, baú) e ROCHAS são mobília — não
+// escondem o que está atrás deles para o ouvido. Sons de EVENTO
+// (batidas, quebras, crepitar de zona, disparo de armadilha) NÃO
+// passam por este filtro: aconteceram, se ouvem — oclusão é regra
+// da descoberta, não do mundo.
+function isStructural(grid, col, row) {
+  const cell = cellAt(grid, col, row);
+  if (!cell) return true; // fora do mundo é parede
+  return cell.type === 'wall' || cell.type === 'breakable' || cell.isDoor;
+}
+
+// Tem linha de visão de `from` (posição de mundo {x, y}) até a
+// célula `toCell` ({col, row})? O segmento até o CENTRO da célula
+// é amostrado a cada 0.25u; qualquer amostra dentro de uma célula
+// ESTRUTURAL bloqueia — exceto a própria célula-alvo (a parede
+// rachada é alvo e descoberta ao mesmo tempo: ela não se oclui).
+// Alvo ENCOSTADO sempre passa: a célula de quem olha e as 8
+// vizinhas dela (a diagonal inclusa) têm o segmento livre por
+// construção — o canto da parede não oclui o que está tocando.
+export function hasLineOfSight(state, from, toCell) {
+  const { grid } = state;
+  const fromCell = cellOf(from.x, from.y);
+  if (
+    Math.abs(fromCell.col - toCell.col) <= 1 &&
+    Math.abs(fromCell.row - toCell.row) <= 1
+  ) {
+    return true;
+  }
+  const target = cellToWorld(toCell.col, toCell.row);
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  const dist = Math.hypot(dx, dy);
+  const steps = Math.max(1, Math.ceil(dist / 0.25));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const c = cellOf(from.x + dx * t, from.y + dy * t);
+    if (c.col === toCell.col && c.row === toCell.row) continue;
+    if (isStructural(grid, c.col, c.row)) return false;
+  }
+  return true;
+}
+
 // O círculo do jogador encosta numa célula de parede?
 function circleHitsSolid(grid, x, y, radius) {
   const minCol = Math.floor((x - radius) / CELL);
@@ -741,7 +790,9 @@ function findRockTarget(state) {
       if (cell.type !== 'rock') continue;
       const c = cellToWorld(col, row);
       const d = Math.hypot(player.x - c.x, player.y - c.y);
-      if (d <= OBJECT_REACH && d < bestDist) {
+      // Linha de visão (Correção B): rocha atrás de parede não é
+      // alvo — o Espaço não cava através do muro.
+      if (d <= OBJECT_REACH && d < bestDist && hasLineOfSight(state, player, { col, row })) {
         bestDist = d;
         best = { col, row, cell };
       }
@@ -1190,7 +1241,12 @@ export function update(state, input, dt) {
           const cell = grid[row][col];
           if (!BREAKABLE_TYPES.has(cell.type)) continue;
           const d = Math.hypot(player.x - (col + 0.5) * CELL, player.y - (row + 0.5) * CELL);
-          if (d <= OBJECT_REACH && d < targetDist) {
+          // Linha de visão (Correção B): o golpe nunca escolhe um
+          // alvo ocluído por parede — era o "barril que não
+          // acontece nada": ele era anunciado através do muro e o
+          // golpe procurava onde não devia. Alvo encostado sempre
+          // passa (a régua do hasLineOfSight).
+          if (d <= OBJECT_REACH && d < targetDist && hasLineOfSight(state, player, { col, row })) {
             targetDist = d;
             target = { col, row, cell };
           }
@@ -1546,6 +1602,10 @@ export function update(state, input, dt) {
   // alimenta os bips repetidos de proximidade no controlador.
   // Objeto destruído ou baú aberto muda de tipo e sai da lista
   // sozinho no passo seguinte.
+  // E "campo de visão" agora é literal (Correção B, 20/12/2026):
+  // dentro do raio E com linha de visão (hasLineOfSight) — parede
+  // entre o Buscador e o objeto tira o objeto da vista, dos bips e
+  // dos anúncios, e rearma o anúncio para quando ele reaparecer.
   {
     const inView = [];
     for (let row = 0; row < grid.length; row++) {
@@ -1558,14 +1618,22 @@ export function update(state, input, dt) {
         }
         const c = cellToWorld(col, row);
         const d = Math.hypot(player.x - c.x, player.y - c.y);
-        if (d <= VIEW_RADIUS) {
+        // Linha de visão (Correção B, 20/12/2026): dentro do raio
+        // não basta — objeto atrás de parede NÃO está em vista:
+        // não entra na lista dos bips, não é anunciado e, se estava
+        // anunciado, o anúncio REARMA (reaparecer de trás do muro é
+        // uma entrada nova no campo de visão, como sair do raio).
+        const los = d <= VIEW_RADIUS + ANNOUNCE_HYSTERESIS
+          ? hasLineOfSight(state, player, { col, row })
+          : false;
+        if (d <= VIEW_RADIUS && los) {
           inView.push({ kind: cell.type, col, row, x: c.x, y: c.y });
           if (!state.announcedObjects[key]) {
             state.announcedObjects[key] = true;
             state.discoveredObjects[`${state.level}:${col},${row}`] = true;
             events.push({ type: 'near-object', kind: cell.type, col, row, firstTime: true });
           }
-        } else if (d > VIEW_RADIUS + ANNOUNCE_HYSTERESIS) {
+        } else if (d > VIEW_RADIUS + ANNOUNCE_HYSTERESIS || !los) {
           delete state.announcedObjects[key];
         }
       }
@@ -1596,13 +1664,18 @@ export function update(state, input, dt) {
         }
         const c = cellToWorld(col, row);
         const d = Math.hypot(player.x - c.x, player.y - c.y);
-        if (d <= VIEW_RADIUS) {
+        // Linha de visão (Correção B): a rocha segue a mesma régua
+        // dos objetos — atrás de parede, ela não está em vista.
+        const los = d <= VIEW_RADIUS + ANNOUNCE_HYSTERESIS
+          ? hasLineOfSight(state, player, { col, row })
+          : false;
+        if (d <= VIEW_RADIUS && los) {
           inViewRocks.push({ col, row, x: c.x, y: c.y });
           if (!state.announcedRocks[key]) {
             state.announcedRocks[key] = true;
             events.push({ type: 'near-rock', col, row });
           }
-        } else if (d > VIEW_RADIUS + ANNOUNCE_HYSTERESIS) {
+        } else if (d > VIEW_RADIUS + ANNOUNCE_HYSTERESIS || !los) {
           delete state.announcedRocks[key];
         }
       }
@@ -1685,6 +1758,11 @@ export function scanPassagePoints(state) {
       if (isSolid(grid, col, row)) continue; // a brecha é uma célula livre
       const c = cellToWorld(col, row);
       if (Math.hypot(c.x - player.x, c.y - player.y) > VIEW_RADIUS) continue;
+      // Linha de visão (Correção B): brecha atrás de outro muro não
+      // assobia para quem não a pode ver — o bip nascia na posição
+      // dela e atravessava a parede que a escondia, apontando para
+      // uma passagem que, daquele lado, não existe para o jogador.
+      if (!hasLineOfSight(state, player, { col, row })) continue;
       // Flancos: só parede (isWallFlank).
       const fn = isWallFlank(grid, col, row - 1);
       const fs = isWallFlank(grid, col, row + 1);
