@@ -1737,8 +1737,10 @@ export function update(state, input, dt) {
 // Função pura: lê o estado, não muda nada. Devolve os pontos dentro
 // do campo de visão (VIEW_RADIUS, distância do jogador ao CENTRO da
 // célula, em unidades de mundo): [{ col, row, x, y }] — x, y são o
-// centro da célula, onde o bip nasce. Quem decide QUANDO bipar
-// (estabilidade + fôlego entre varreduras) é o controlador.
+// centro da célula, onde o bip nasce. Quem decide QUANDO bipar é
+// o controlador: o gatilho é o ALINHAMENTO (a célula do Buscador
+// na mesma linha ou coluna da brecha), não a proximidade — ver
+// passageScan em mine.js.
 // Flanco de passagem: só PAREDE conta — 'wall' (estrutura, incluindo
 // o anel da borda), 'breakable' enquanto inteira e a porta fechada
 // (isDoor). Fora do mundo conta como parede, como no isSolid. Objeto
