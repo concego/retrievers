@@ -577,7 +577,8 @@ function loadLevel(next) {
   clearPendingEdges(); // borda pendente do nível morto não entra no novo
   prevMgMove = { x: 0, y: 0 };
   fireCrackleTimer = 0.3;
-  poisonHissTimer = 2.0;
+  poisonZoneTimer = 2.0;
+  iceZoneTimer = ICE_ZONE_PERIOD - 0.15;
   lastHurtAt = 0;
   enemyInVision = false;
   enemyInRange = false;
@@ -732,7 +733,13 @@ function handleEvents(events) {
         // Cada armadilha tem som e anúncio próprios: disparou, o
         // jogador sabe QUAL foi e o que ela está fazendo.
         if (ev.trap === 'damage') {
-          audio.hurt();
+          // O acerto da armadilha de dano tem voz PRÓPRIA (o
+          // estalo do mecanismo e a mordida) — e só quando
+          // ACERTA: detonada em cadeia no vazio, nada acertou
+          // ninguém e nenhum som de acerto toca (antes o hurt
+          // genérico soava até no disparo longe, mentindo um
+          // ferimento que não houve).
+          if (ev.damage > 0) audio.damageTrapHit();
           announce(
             ev.damage > 0
               ? `Armadilha! Você sofreu ${ev.damage} de dano.`
@@ -776,7 +783,9 @@ function handleEvents(events) {
         flashes.push({ col: ev.cell.col, row: ev.cell.row, ttl: FLASH_TIME });
         break;
       case 'tremor-hit':
-        audio.hurt();
+        // A onda acertando o Buscador: o baque grave próprio do
+        // tremor (o chão pelo corpo) — não o hurt genérico.
+        audio.tremorDamage();
         announce(`O tremor te acertou: ${ev.damage} de dano.`);
         break;
       case 'tremor-reveal':
@@ -788,12 +797,17 @@ function handleEvents(events) {
         announce(`O fogo destruiu ${contentName(ev.content)} ao ${ev.dir}.`, true);
         break;
       case 'zone-damage': {
-        // O preço por segundo das zonas: som de dano com freio —
-        // anunciar ponto a ponto viraria metralhadora no leitor.
+        // O preço por segundo das zonas NO BUSCADOR: o som de
+        // dano roteado PELA CAUSA que a simulação emite — fogo
+        // queima com labareda, veneno ferve com o chiado ácido
+        // (fase 2 dos sons de armadilha; antes era o hurt
+        // genérico para tudo). Com freio: anunciar/point a ponto
+        // viraria metralhadora no ouvido e no leitor.
         const nowHurt = performance.now();
         if (nowHurt - lastHurtAt >= 450) {
           lastHurtAt = nowHurt;
-          audio.hurt();
+          if (ev.cause === 'fire') audio.fireDamage();
+          else audio.poisonDamage();
         }
         break;
       }
@@ -961,17 +975,29 @@ function handleEvents(events) {
         break;
       case 'enemy-zone-damage': {
         // A zona cobrando do guardião, ponto a ponto (3/s no
-        // veneno, 7/s no fogo): o som de acerto nele, com freio
-        // de 1s — o Buscador OUVE a isca funcionando sem a
-        // metralhadora de acertos. A morte em si chega pelo
-        // 'enemy-died' de sempre, logo abaixo.
+        // veneno, 7/s no fogo): o som de dano DA CAUSA, nascendo
+        // na posição dele, com freio de 1s — o Buscador OUVE a
+        // isca funcionando sem a metralhadora de pontos. É a
+        // fase 2 dos sons de armadilha que mata a mentira
+        // antiga: isto NÃO é mais o enemyHit (o som da picareta
+        // acertando) — zona não é golpe, e era esse disfarce que
+        // lia como "alguém batendo nela". A morte em si chega
+        // pelo 'enemy-died' de sempre, logo abaixo.
         const nowEz = performance.now();
         if (nowEz - lastEnemyZoneHurtAt >= 1000) {
           lastEnemyZoneHurtAt = nowEz;
-          audio.enemyHit({ x: ev.x, y: ev.y });
+          if (ev.cause === 'fire') audio.fireDamage({ x: ev.x, y: ev.y });
+          else audio.poisonDamage({ x: ev.x, y: ev.y });
         }
         break;
       }
+      case 'enemy-froze':
+        // O guardião virou estátua no chão congelado: o tique
+        // cristalino do congelar, UMA vez por transição (a
+        // simulação só emite na borda), nascendo na posição
+        // dele. O degelo não tem som — descongelar é silêncio.
+        audio.iceFreeze({ x: ev.x, y: ev.y });
+        break;
       case 'enemy-died':
         audio.enemyDied({ x: ev.x, y: ev.y });
         // A luta acabou: a música volta ao tema das fases.
@@ -1520,12 +1546,20 @@ let beaconTimer = 0;
 let objectBeaconClock = 0;
 const objectBeaconPhases = new Map();
 // Ambiente das zonas da Fatia 3: a área em chamas CREPITA (um
-// estalo a cada ~0,45s, nascendo no centro da zona) e a área tóxica
-// CHIA baixinho (a cada ~2,5s) — a zona se ouve enquanto dura, sem
-// anúncio repetido. Os temporizadores nascem "quase vencidos" para
-// o primeiro som sair logo que a zona aparece.
+// estalo a cada ~0,45s, nascendo no centro da zona), a área tóxica
+// BORBULHA (a cada ~2,5s, o indicador próprio dela desde a fase 2
+// dos sons de armadilha) e o chão CONGELADO VENTA baixinho (o
+// indicador do gelo, na cadência do arquivo dele) — a zona se
+// ouve enquanto dura, sem anúncio repetido. Os temporizadores
+// nascem "quase vencidos" para o primeiro som sair logo que a
+// zona aparece.
 let fireCrackleTimer = 0.3;
-let poisonHissTimer = 2.0;
+let poisonZoneTimer = 2.0;
+// O indicador do gelo: o arquivo é um vento de ~4,6s — a
+// cadência é a dele, um fio mais curta que o arquivo para o
+// ambiente não ter buraco entre uma respiração e outra.
+const ICE_ZONE_PERIOD = 4.4;
+let iceZoneTimer = ICE_ZONE_PERIOD - 0.15;
 let lastHurtAt = 0; // freio do som de dano das zonas (handleEvents)
 let lastEnemyZoneHurtAt = -Infinity; // freio do som de acerto das zonas NO guardião (~1/s; -Infinity = o primeiro ponto toca já)
 
@@ -1882,9 +1916,10 @@ function frame(now) {
     }
   }
 
-  // Ambiente das zonas ativas (fogo crepitando, veneno chiando):
-  // os sons nascem no centro da zona e o panner cobra a distância —
-  // dá para ouvir a área perigosa antes de entrar nela.
+  // Ambiente das zonas ativas (fogo crepitando, veneno
+  // borbulhando, gelo ventando): os sons nascem no centro da
+  // área e o panner cobra a distância — dá para ouvir a área
+  // perigosa antes de entrar nela.
   if (!state.complete) {
     const fireZone = state.zones.find((z) => z.kind === 'fire');
     if (fireZone) {
@@ -1898,13 +1933,41 @@ function frame(now) {
     }
     const poisonZone = state.zones.find((z) => z.kind === 'poison');
     if (poisonZone) {
-      poisonHissTimer += delta;
-      if (poisonHissTimer >= 2.5) {
-        poisonHissTimer = 0;
-        audio.poisonHiss(zoneCenter(poisonZone));
+      poisonZoneTimer += delta;
+      if (poisonZoneTimer >= 2.5) {
+        poisonZoneTimer = 0;
+        audio.poisonZone(zoneCenter(poisonZone));
       }
     } else {
-      poisonHissTimer = 2.0;
+      poisonZoneTimer = 2.0;
+    }
+    // O GELO não é zona com objeto próprio: é o TERRENO — as
+    // células congeladas (frozenUntil no futuro) são a área.
+    // Enquanto houver chão congelado, o indicador dele venta
+    // no centro da área congelada, no mesmo padrão de família
+    // do crepitar e do borbulhar. Sem célula congelada, silêncio
+    // e o temporizador renasce quase vencido para a próxima.
+    const frozenCells = [];
+    for (let row = 0; row < state.grid.length; row++) {
+      for (let col = 0; col < state.grid[0].length; col++) {
+        if (state.grid[row][col].frozenUntil > state.time) frozenCells.push({ col, row });
+      }
+    }
+    if (frozenCells.length) {
+      iceZoneTimer += delta;
+      if (iceZoneTimer >= ICE_ZONE_PERIOD) {
+        iceZoneTimer = 0;
+        let ix = 0;
+        let iy = 0;
+        for (const c of frozenCells) {
+          const w = cellToWorld(c.col, c.row);
+          ix += w.x;
+          iy += w.y;
+        }
+        audio.iceZone({ x: ix / frozenCells.length, y: iy / frozenCells.length });
+      }
+    } else {
+      iceZoneTimer = ICE_ZONE_PERIOD - 0.15;
     }
   }
 
