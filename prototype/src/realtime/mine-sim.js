@@ -21,6 +21,13 @@
 // a peça; bater nela a danifica; o sítio pode desmoronar). As
 // dimensões do mapa 3 são maiores (18×14): cada estado carrega as
 // próprias dimensões (state.cols/rows/worldW/worldH).
+// NÍVEL 4 (o EXAME, parte 4): o remix de tudo — escavação com
+// conteúdo, atalho quebrável × corredor com contêineres, rochas,
+// um sítio fora da rota, a situação do veneno na rota e, no fundo,
+// a sala do guardião: o SLIME GRANDE (porte do combate da arena),
+// o baú com A CHAVE e a PORTA DE SAÍDA TRANCADA. Sem aula nenhuma:
+// é a prova. E aqui o combate morde de verdade — o dano de contato
+// do slime pode zerar a vida (state.dead), e cair é reprovar.
 // O estado é um objeto simples (plain data) e update() avança um
 // passo fixo, devolvendo os eventos do passo.
 
@@ -54,6 +61,28 @@ export const SWING_COOLDOWN = 0.35; // segundos entre golpes
 export const SWING_COST = 4; // energia por golpe (acertando ou não)
 export const BREAKABLE_HP = 30; // parede quebrável: 3 golpes
 export const CONTAINER_HP = 10; // caixa e barril: 1 golpe
+
+// ---- O exame (parte 4): o SLIME GRANDE, porte da arena ----
+// O comportamento é o da arena VALIDADA (sim.js): o ciclo de pulos
+// pausa → avanço em direção ao Buscador, o passo sonoro por
+// distância percorrida e o dano de contato com o fôlego dele. Os
+// valores são os números v1 de combate do documento de design, na
+// escala da mina: o golpe tira 10 (SWING_DAMAGE), o contato tira
+// 12 e a vida do Buscador é 100. O guardião é a versão GRANDE do
+// slime básico (30 de vida): 60 de vida = 6 golpes — provisório,
+// é o guardião do exame. Diferente das armadilhas (que têm o piso
+// de 1 do tutorial), o dano de COMBATE pode zerar a vida: cair no
+// exame é reprovar — o mapa recomeça (quem consome a morte e
+// recarrega o nível é o controlador).
+export const SLIME_MAX_HP = 60; // o guardião: 6 golpes de 10
+export const SLIME_SPEED = 2.4; // unidades por segundo ao avançar (o da arena)
+export const SLIME_RADIUS = 0.7; // o corpo GRANDE do guardião
+export const SLIME_PAUSE_TIME = 0.7; // segundos parado antes de avançar
+export const SLIME_MOVE_TIME = 0.6; // segundos avançando (o "pulo")
+export const SLIME_STEP_DISTANCE = 0.9; // distância percorrida por passo sonoro
+export const SLIME_SIGHT_RANGE = 9; // distância em que o guardião acorda (a da arena)
+export const CONTACT_DAMAGE = 12; // dano de contato (números v1)
+export const CONTACT_COOLDOWN = 0.8; // segundos entre danos de contato
 
 // ---- Fatia 3: armadilhas, elixires e o minigame de tesouro ----
 // Danos-base das armadilhas: os do jogo antigo (dano 18, fogo 14,
@@ -210,6 +239,7 @@ function createCell(col, row, cols = COLS, rows = ROWS) {
     hardness: 0, maxHardness: HARDNESS, hp: 0, coins: 0,
     isExit: false, isDoor: false, content: null, revealed: false,
     frozenUntil: 0, site: null, siteResolved: false,
+    hasKey: false, // o baú guarda A CHAVE (só o do exame, mapa 4)
   };
   const isBorder = col === 0 || row === 0 || col === cols - 1 || row === rows - 1;
   if (isBorder) return { ...base, type: 'wall' };
@@ -264,6 +294,13 @@ function systemsBase(cols, rows) {
     pendingTraps: [], // { at, col, row } — detonações em cadeia do tremor
     pickaxeLevel: 1,
     minigame: null, // { col, row, cursor:{c,r} } enquanto o minigame roda
+    // O exame (mapa 4): o inimigo do nível (o slime grande) ou null
+    // nos mapas sem combate; a chave da porta no bolso do Buscador;
+    // e a morte em combate (só o combate zera a vida — ver
+    // hurtPlayerCombat). Nos mapas 1–3 os três nascem inertes.
+    enemy: null, // { x, y, hp, alive, phase, phaseTimer, contactTimer, stepAccum }
+    hasKey: false,
+    dead: false,
     // Rochas escaváveis dentro do campo de visão NESTE passo:
     // [{ col, row, x, y }] — a lista viva paralela à objectsInView,
     // recalculada a cada update(); é ela que alimenta os bips
@@ -279,6 +316,7 @@ function systemsBase(cols, rows) {
 export function createMineState(level = 1) {
   if (level === 2) return createLevel2State();
   if (level === 3) return createLevel3State();
+  if (level === 4) return createLevel4State();
   const grid = emptyGrid();
   for (const { col, row } of DIGGABLE_PATCHES) {
     grid[row][col].type = 'diggable';
@@ -506,6 +544,164 @@ function createLevel3State() {
   return state;
 }
 
+// ---- Nível 4: o EXAME (parte 4 do tutorial) ----
+// Um REMIX de tudo que os mapas 1–3 ensinaram, SEM aula nenhuma:
+// é a prova. O mapa corre de oeste a leste em três faixas, como o
+// mapa 2, com os sistemas da Fatia 3 misturados no caminho:
+// 1. ENTRADA (oeste): a mancha de chão de sempre — moedas, um
+//    elixir e uma armadilha de dano. O elixir é o do CAVALO, e ele
+//    é ACHADO aqui, não entregue: elixir no exame é conteúdo de
+//    escavação, como no jogo de verdade.
+// 2. O ATALHO E O CAMINHO LONGO (Muro A, coluna 5): a parede
+//    QUEBRÁVEL na linha 5 é o atalho — quebrou, atravessou. A
+//    passagem aberta no sul (linha 9) é o caminho longo, e o
+//    corredor sul da faixa do meio tem caixas e barris: risco e
+//    recompensa, a lição do mapa 2 cobrada sem repetir a aula.
+// 3. AS ROCHAS (faixa do meio, norte): uma linha de muro com
+//    respaldo — três rochas, UMA com moedas e duas vazias. Parede
+//    também se cava no exame, encostado nela, como no mapa 3.
+// 4. O SÍTIO (leste, norte): um tesouro tier 1 FORA da rota —
+//    recompensa de quem explora, não pedágio de quem passa.
+// 5. A SITUAÇÃO (rota sul do leste): a mancha na rota da sala do
+//    guardião guarda a armadilha de VENENO — cavou, a área fica
+//    tóxica por 20s bem na boca da sala. O elixir do cavalo achado
+//    na entrada é a ferramenta; esperar o ar clarear é a outra.
+// 6. A SALA DO GUARDIÃO (leste, sul): o SLIME GRANDE espera no
+//    fundo — e lá dentro estão o BAÚ (com A CHAVE, não moedas) e a
+//    PORTA DE SAÍDA TRANCADA. Combate, interação e saída trancada,
+//    juntos: matar o guardião, abrir o baú, destrancar a porta.
+// A porta nasce TRANCADA (exit.locked): o Enter ao lado dela sem a
+// chave só ouve a trava (evento 'door-locked'); com a chave, o
+// Enter destranca e conclui (evento 'door-unlocked'). A vida e a
+// energia restauram ao entrar, como entre todos os mapas — e os
+// elixires NÃO: o exame não entrega kit nenhum.
+const LEVEL4 = {
+  spawn: { x: 3, y: 7 }, // centro da célula (1,3), faixa de entrada
+  facing: { x: 1, y: 0 },
+  exit: { col: 14, row: 9 }, // a porta trancada, na sala do guardião
+  slime: { col: 13, row: 9 }, // o guardião, no fundo da sala dele
+  walls: [
+    // Muro A (coluna 5), exceto a quebrável (linha 5) e a passagem (linha 9):
+    ...[1, 2, 3, 4, 6, 7, 8, 10].map((row) => ({ col: 5, row })),
+    // Muro B (coluna 10), exceto a passagem no meio (linha 5):
+    ...[1, 2, 3, 4, 6, 7, 8, 9, 10].map((row) => ({ col: 10, row })),
+    // O respaldo das rochas (linha 2, colunas 6–9): cavar a rocha
+    // abre uma ALCOVA na linha do muro, nunca uma passagem.
+    ...[6, 7, 8, 9].map((col) => ({ col, row: 2 })),
+    // A ponta leste da linha das rochas (linha 3) é parede comum:
+    { col: 9, row: 3 },
+    // A parede norte da sala do guardião (linha 8), exceto a boca
+    // da sala na coluna 11:
+    { col: 12, row: 8 }, { col: 13, row: 8 }, { col: 14, row: 8 },
+  ],
+  breakables: [{ col: 5, row: 5 }],
+  crates: [
+    { col: 7, row: 9, coins: 12 }, // o corredor longo paga: caixa com moedas
+    { col: 9, row: 9, coins: 0 }, // caixa vazia — vazio fica em silêncio
+  ],
+  barrels: [
+    { col: 8, row: 8, coins: 15 }, // barril com moedas, no corredor sul
+  ],
+  // O baú do exame guarda A CHAVE da porta (hasKey), não moedas.
+  chest: { col: 11, row: 10, coins: 0 },
+  // Rochas da linha 3 (conteúdo escondido, como no mapa 3):
+  rocks: [
+    { col: 6, row: 3, content: { type: 'empty' } },
+    { col: 7, row: 3, content: { type: 'coins' } },
+    { col: 8, row: 3, content: { type: 'empty' } },
+  ],
+  // Manchas de chão escavável com conteúdo:
+  patches: [
+    // A entrada: moedas, o elixir do cavalo e a armadilha de dano.
+    { col: 2, row: 2, content: { type: 'coins' } },
+    { col: 3, row: 2, content: { type: 'elixir', elixir: 'horse' } },
+    { col: 2, row: 3, content: { type: 'trap', trap: 'damage' } },
+    // O recanto do sítio (leste, norte): o tesouro e a companhia dele.
+    { col: 12, row: 2, content: { type: 'site', tier: 1 } },
+    { col: 13, row: 2, content: { type: 'coins' } },
+    { col: 13, row: 3, content: { type: 'empty' } },
+    // A situação na rota do guardião: moedas de isca, o VENENO e uma vazia.
+    { col: 12, row: 6, content: { type: 'coins' } },
+    { col: 12, row: 7, content: { type: 'trap', trap: 'poison' } },
+    { col: 13, row: 7, content: { type: 'empty' } },
+  ],
+};
+
+function createLevel4State() {
+  const grid = emptyGrid();
+  for (const { col, row } of LEVEL4.walls) grid[row][col].type = 'wall';
+  for (const { col, row } of LEVEL4.breakables) {
+    grid[row][col].type = 'breakable';
+    grid[row][col].hp = BREAKABLE_HP;
+  }
+  for (const { col, row, coins } of LEVEL4.crates) {
+    grid[row][col].type = 'crate';
+    grid[row][col].hp = CONTAINER_HP;
+    grid[row][col].coins = coins;
+  }
+  for (const { col, row, coins } of LEVEL4.barrels) {
+    grid[row][col].type = 'barrel';
+    grid[row][col].hp = CONTAINER_HP;
+    grid[row][col].coins = coins;
+  }
+  const chest = grid[LEVEL4.chest.row][LEVEL4.chest.col];
+  chest.type = 'chest';
+  chest.coins = LEVEL4.chest.coins;
+  chest.hasKey = true; // o baú do exame guarda a chave da porta
+  for (const { col, row, content } of LEVEL4.rocks) {
+    const cell = grid[row][col];
+    cell.type = 'rock';
+    cell.hardness = ROCK_HARDNESS;
+    cell.maxHardness = ROCK_HARDNESS;
+    cell.content = makeContent(content);
+  }
+  for (const { col, row, content } of LEVEL4.patches) {
+    const cell = grid[row][col];
+    cell.type = 'diggable';
+    cell.hardness = HARDNESS;
+    cell.maxHardness = HARDNESS;
+    cell.content = makeContent(content);
+  }
+  const exitCell = grid[LEVEL4.exit.row][LEVEL4.exit.col];
+  exitCell.type = 'exit';
+  exitCell.isExit = true;
+  exitCell.isDoor = true; // a saída do exame também é uma PORTA
+
+  const slimePos = cellToWorld(LEVEL4.slime.col, LEVEL4.slime.row);
+  return {
+    level: 4,
+    time: 0,
+    complete: false,
+    coins: 0,
+    ...systemsBase(COLS, ROWS),
+    grid,
+    // Porta conhecida desde o começo (farol, como nos mapas 2 e 3)
+    // — mas TRANCADA: abrir pede a chave do baú da sala do guardião.
+    exit: {
+      col: LEVEL4.exit.col, row: LEVEL4.exit.row,
+      revealed: true, armed: true, buried: false, locked: true,
+    },
+    player: createPlayer(LEVEL4.spawn, LEVEL4.facing),
+    // O guardião: o slime grande da arena, na escala da mina —
+    // nasce dormindo no fundo da sala dele e acorda quando o
+    // Buscador entra no alcance da vista dele (SLIME_SIGHT_RANGE).
+    enemy: {
+      x: slimePos.x,
+      y: slimePos.y,
+      hp: SLIME_MAX_HP,
+      alive: true,
+      phase: 'pause',
+      phaseTimer: SLIME_PAUSE_TIME,
+      contactTimer: 0,
+      stepAccum: 0,
+    },
+    discoveredObjects: {},
+    announcedObjects: {},
+    announcedRocks: {},
+    objectsInView: [],
+  };
+}
+
 // ---- Utilidades internas ----
 
 function cellAt(grid, col, row) {
@@ -679,6 +875,18 @@ function effectActive(state, type) {
 function hurtPlayer(state, amount) {
   const before = state.player.hp;
   state.player.hp = Math.max(1, before - amount);
+  return before - state.player.hp;
+}
+
+// Dano de COMBATE (o contato do slime): este PODE zerar a vida —
+// cair em combate é a reprovação do exame, e quem define a
+// consequência (o mapa recomeça do zero) é o controlador, ao
+// receber o evento 'player-died'. O piso de 1 acima é só das
+// armadilhas e do ambiente: situação de tutorial não mata, o
+// guardião mata. Devolve o dano que passou de fato.
+function hurtPlayerCombat(state, amount) {
+  const before = state.player.hp;
+  state.player.hp = Math.max(0, before - amount);
   return before - state.player.hp;
 }
 
@@ -1066,6 +1274,83 @@ export function minigameDig(state) {
   return events;
 }
 
+// ---- O guardião: o slime grande, porte da arena ----
+// O ciclo é o da arena validada (sim.js): PAUSA (parado) → AVANÇO
+// (se aproxima do Buscador por SLIME_MOVE_TIME) → pausa de novo.
+// Duas diferenças de integração, nenhuma de comportamento:
+// - o guardião DORME até o Buscador entrar no alcance da vista
+//   dele (SLIME_SIGHT_RANGE): ele guarda a sala do fundo, não o
+//   mapa inteiro — longe dele, o ciclo nem roda;
+// - o corpo dele é um círculo no mundo da mina: o avanço respeita
+//   a colisão das células sólidas (anda-até-encostar, com a saída
+//   por um eixo só quando o vetor cheio bate — o slime espreme
+//   pela boca da sala, mas não atravessa parede).
+// O passo sonoro sai por distância percorrida (SLIME_STEP_DISTANCE),
+// como na arena — 'enemy-step' carrega a posição para o som nascer
+// onde o guardião está (ouvinte relativo ao MAPA, como tudo aqui).
+// O CONTATO é a outra metade: encostou no corpo dele
+// (PLAYER_RADIUS + SLIME_RADIUS), o dano de combate cai — com o
+// fôlego CONTACT_COOLDOWN entre um encosto e outro. E o dano de
+// combate NÃO tem o piso de 1 das armadilhas: zerou, o Buscador
+// caiu — 'player-died', state.dead, e o controlador recomeça o
+// exame.
+function updateEnemy(state, events, dt) {
+  const enemy = state.enemy;
+  if (!enemy || !enemy.alive) return;
+  const { player, grid } = state;
+  if (enemy.contactTimer > 0) enemy.contactTimer -= dt;
+
+  const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+  if (dist <= SLIME_SIGHT_RANGE) {
+    enemy.phaseTimer -= dt;
+    if (enemy.phaseTimer <= 0) {
+      if (enemy.phase === 'pause') {
+        enemy.phase = 'move';
+        enemy.phaseTimer = SLIME_MOVE_TIME;
+      } else {
+        enemy.phase = 'pause';
+        enemy.phaseTimer = SLIME_PAUSE_TIME;
+      }
+    }
+    if (enemy.phase === 'move' && dist > 0.001) {
+      const step = SLIME_SPEED * dt;
+      const wantX = enemy.x + ((player.x - enemy.x) / dist) * step;
+      const wantY = enemy.y + ((player.y - enemy.y) / dist) * step;
+      let nextX = enemy.x;
+      let nextY = enemy.y;
+      if (!circleHitsSolid(grid, wantX, wantY, SLIME_RADIUS)) {
+        nextX = wantX;
+        nextY = wantY;
+      } else if (!circleHitsSolid(grid, wantX, enemy.y, SLIME_RADIUS)) {
+        nextX = wantX;
+      } else if (!circleHitsSolid(grid, enemy.x, wantY, SLIME_RADIUS)) {
+        nextY = wantY;
+      }
+      const moved = Math.hypot(nextX - enemy.x, nextY - enemy.y);
+      if (moved > 0) {
+        enemy.x = nextX;
+        enemy.y = nextY;
+        enemy.stepAccum += moved;
+        while (enemy.stepAccum >= SLIME_STEP_DISTANCE) {
+          enemy.stepAccum -= SLIME_STEP_DISTANCE;
+          events.push({ type: 'enemy-step', x: enemy.x, y: enemy.y });
+        }
+      }
+    }
+  }
+
+  // O contato: o corpo do guardião contra o corpo do Buscador.
+  if (dist <= PLAYER_RADIUS + SLIME_RADIUS && enemy.contactTimer <= 0) {
+    enemy.contactTimer = CONTACT_COOLDOWN;
+    const dealt = hurtPlayerCombat(state, CONTACT_DAMAGE);
+    events.push({ type: 'player-hurt', damage: dealt, playerHp: player.hp });
+    if (player.hp <= 0) {
+      state.dead = true;
+      events.push({ type: 'player-died' });
+    }
+  }
+}
+
 // ---- Passo de simulação ----
 // input: { moveX, moveY, digPressed, swingPressed, interactPressed,
 // elixir } — eixos em -1..1; os três *Pressed são a BORDA do aperto
@@ -1077,6 +1362,7 @@ export function update(state, input, dt) {
   const events = [];
   const { player, grid } = state;
   if (state.complete) return events; // nível concluído: o mundo para.
+  if (state.dead) return events; // caiu no exame: o mundo para até o mapa recomeçar.
   // Minigame aberto: o mundo PAUSA — quem avança é o minigame, pelas
   // funções minigameMove/minigameDig/minigameAbandon, chamadas pelo
   // controlador. Nem o relógio anda: zona nenhuma expira enquanto o
@@ -1252,7 +1538,35 @@ export function update(state, input, dt) {
           }
         }
       }
-      if (target) {
+      // O SLIME entra na MESMA procura (o exame): o alvo do golpe é
+      // o de centro MAIS PRÓXIMO dentro do alcance, seja objeto
+      // quebrável, seja o guardião — uma régua só, como o designer
+      // pediu para o combate ("encostou, o golpe acha"). O alcance
+      // do guardião soma o raio do corpo dele: a picareta acerta a
+      // BORDA do corpo grande, não precisa tocar o centro dele. E a
+      // linha de visão vale para ele como para os objetos
+      // (Correção B): o golpe não atravessa parede para acertar o
+      // que dorme do outro lado do muro.
+      let enemyTarget = false;
+      if (state.enemy && state.enemy.alive) {
+        const ed = Math.hypot(player.x - state.enemy.x, player.y - state.enemy.y);
+        if (
+          ed - SLIME_RADIUS <= OBJECT_REACH &&
+          ed < targetDist &&
+          hasLineOfSight(state, player, cellOf(state.enemy.x, state.enemy.y))
+        ) {
+          enemyTarget = true;
+        }
+      }
+      if (enemyTarget) {
+        const enemy = state.enemy;
+        enemy.hp -= SWING_DAMAGE;
+        events.push({ type: 'hit-enemy', enemyHp: enemy.hp, x: enemy.x, y: enemy.y });
+        if (enemy.hp <= 0) {
+          enemy.alive = false;
+          events.push({ type: 'enemy-died', x: enemy.x, y: enemy.y });
+        }
+      } else if (target) {
         const { col, row, cell } = target;
         const kind = cell.type;
         const maxHp = kind === 'breakable' ? BREAKABLE_HP : CONTAINER_HP;
@@ -1298,8 +1612,23 @@ export function update(state, input, dt) {
         player.y - (state.exit.row + 0.5) * CELL
       );
       if (doorDist <= OBJECT_REACH) {
-        state.complete = true;
-        events.push({ type: 'level-complete', level: state.level });
+        if (state.exit.locked) {
+          // A PORTA TRANCADA do exame: sem a chave, o Enter só ouve
+          // a trava (o evento 'door-locked' — o controlador anuncia
+          // e soa a fechadura); com a chave no bolso, o mesmo Enter
+          // destranca E abre — destrancar é concluir o exame.
+          if (state.hasKey) {
+            state.exit.locked = false;
+            state.complete = true;
+            events.push({ type: 'door-unlocked', cell: { col: state.exit.col, row: state.exit.row } });
+            events.push({ type: 'level-complete', level: state.level });
+          } else {
+            events.push({ type: 'door-locked', cell: { col: state.exit.col, row: state.exit.row } });
+          }
+        } else {
+          state.complete = true;
+          events.push({ type: 'level-complete', level: state.level });
+        }
       }
     }
     if (!state.complete) {
@@ -1318,10 +1647,16 @@ export function update(state, input, dt) {
       }
       if (best) {
         const coins = best.cell.coins;
+        // O baú do exame guarda A CHAVE (hasKey): abrir é pegá-la —
+        // ela vai para o bolso (state.hasKey) e o evento a carrega,
+        // para o controlador anunciar a chave, não moedas.
+        const key = best.cell.hasKey;
         best.cell.type = 'chest-open';
         best.cell.coins = 0;
+        best.cell.hasKey = false;
         state.coins += coins;
-        events.push({ type: 'chest-opened', coins, cell: { col: best.col, row: best.row } });
+        if (key) state.hasKey = true;
+        events.push({ type: 'chest-opened', coins, key, cell: { col: best.col, row: best.row } });
       }
     }
   }
@@ -1438,6 +1773,12 @@ export function update(state, input, dt) {
       }
     }
   }
+
+  // --- O guardião (só o exame tem um): o ciclo de pulos e o contato ---
+  // Roda depois do movimento do Buscador, com as posições finais do
+  // passo: o slime avança para onde o Buscador ESTÁ, e o contato se
+  // mede sobre o encontro dos dois corpos neste passo.
+  updateEnemy(state, events, dt);
 
   // --- Fatia 3: o mundo continua perigoso depois do disparo ---
   // Detonações em cadeia agendadas, a onda do tremor andando, as
