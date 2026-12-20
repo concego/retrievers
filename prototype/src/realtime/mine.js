@@ -919,6 +919,13 @@ function handleEvents(events) {
         }
         break;
       }
+      case 'wall-scrape':
+        // O deslize SE OUVE: o corpo arrastando na parede enquanto
+        // avança, nascendo no ponto do contato que a simulação
+        // mediu — é a prova sonora de que ele continua andando
+        // (a batida, agora, só soa com ele parado por inteiro).
+        audio.wallScrape({ x: ev.x, y: ev.y });
+        break;
       // ---- O exame: combate, a chave e a porta trancada ----
       case 'enemy-woke':
         // O guardião ACORDOU: a música troca para o tema da LUTA
