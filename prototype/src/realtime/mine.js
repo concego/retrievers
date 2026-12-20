@@ -65,6 +65,14 @@ const audio = createAudio();
 // um resume() e o primeiro som toca na hora.
 audio.preload();
 
+// Acessibilidade (dicas sonoras e leitor de telas): a resolução
+// dos valores efetivos pergunta ao anfitrião (Tauri) se há um
+// leitor de telas ativo — UMA vez, no boot, SEM esperar por ela
+// (a detecção nunca trava o jogo; quando resolve, os campos não
+// escolhidos acompanham). Os campos salvos no registro mandam
+// sobre a detecção; a semeadura é só na memória (ver audio.js).
+audio.initAccessibility();
+
 // Áudio só pode começar após gesto do usuário: destrava na 1ª tecla/clique.
 let audioUnlocked = false;
 async function unlockOnce() {
@@ -89,6 +97,14 @@ window.addEventListener('pagehide', () => audio.stopMusic());
 let lastAnnounceAt = 0;
 let announceTimer = null;
 function announce(text, urgent = false) {
+  // O interruptor do LEITOR DE TELAS (acessibilidade): desligado,
+  // o aria-live não recebe NADA — nem anúncio de proximidade, nem
+  // status (H), nem evento, nem as linhas de diálogo (que passam
+  // por aqui). A caixa de diálogo NÃO é este canal: ela continua
+  // desenhando o texto na tela (quem lê presentDialogueLine sabe).
+  // O gate fica na PORTA do announce para valer também para o
+  // anúncio adiado pelo freio (a chamada adiada reentra aqui).
+  if (!audio.getAccessibility().screenReader) return;
   const now = performance.now();
   const wait = lastAnnounceAt + ANNOUNCE_MIN_INTERVAL - now;
   if (!urgent && wait > 0) {
@@ -1699,6 +1715,12 @@ export const testHooks = {
   getPrefs: () => audio.getPrefs(),
   setMusicVolume: (value) => audio.setMusicVolume(value),
   setSfxVolume: (value) => audio.setSfxVolume(value),
+  // Acessibilidade: a suíte confere os valores EFETIVOS resolvidos
+  // (salvo × detecção) e muda os interruptores pela MESMA API que
+  // a futura tela Opções → Acessibilidade vai usar.
+  getAccessibility: () => audio.getAccessibility(),
+  setSoundCues: (value) => audio.setSoundCues(value),
+  setScreenReader: (value) => audio.setScreenReader(value),
   getPassageTriggerCount: () => passageTriggerCount,
   getLastAlignment: () => lastAlignment,
   // Diálogos: a suíte confere a cena aberta (quem fala, a linha, o
