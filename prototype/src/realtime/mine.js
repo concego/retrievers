@@ -4,6 +4,9 @@
 // (mine-sim.js). Nível 1 do tutorial: escavar até achar a saída.
 // Concluir o nível 1 carrega o nível 2 (quebrar e abrir, com o
 // Armando ensinando), no mesmo motor e na mesma janela.
+// O jogo ABRE na tela inicial (menu/opções/créditos/saída como
+// telas irmãs, no fluxo de uma página do jogo antigo); a mina só
+// entra pela entrada única startNewGame() — ver a seção das telas.
 
 import {
   createMineState,
@@ -40,12 +43,39 @@ const resetButton = document.getElementById('reset');
 const dialogueBox = document.getElementById('dialogue');
 const dialogueName = document.getElementById('dialogue-name');
 const dialogueText = document.getElementById('dialogue-text');
+// As TELAS (fatia da tela inicial): o jogo nasce no menu — título,
+// opções, créditos e saída são divs irmãs da tela de jogo, e o
+// fluxo é o de uma página só, como no jogo antigo (showScreen
+// esconde todas e mostra uma). Os controles são elementos nativos
+// (botões, sliders, caixas de marcar): quem lê é o próprio leitor
+// de telas, pela semântica dele — nada de widget caseiro.
+const screenEls = {
+  title: document.getElementById('screen-title'),
+  options: document.getElementById('screen-options'),
+  credits: document.getElementById('screen-credits'),
+  exit: document.getElementById('screen-exit'),
+  game: document.getElementById('screen-game'),
+};
+const menuNewButton = document.getElementById('menu-new');
+const menuOptionsButton = document.getElementById('menu-options');
+const menuCreditsButton = document.getElementById('menu-credits');
+const menuQuitButton = document.getElementById('menu-quit');
+const optionsBackButton = document.getElementById('options-back');
+const creditsBackButton = document.getElementById('credits-back');
+const exitBackButton = document.getElementById('exit-back');
+const musicVolumeInput = document.getElementById('options-music-volume');
+const sfxVolumeInput = document.getElementById('options-sfx-volume');
+const soundCuesInput = document.getElementById('options-sound-cues');
+const screenReaderInput = document.getElementById('options-screen-reader');
 
 // A escala mundo -> pixels sai das dimensões do NÍVEL atual (o
 // mapa 3 é maior que os mapas 1 e 2): quem desenha calcula a sua a
 // cada quadro, a partir do estado.
 
 let level = 1;
+// O estado nasce criado, mas DORMENTE: o jogo abre na tela
+// inicial e o mundo só anda dentro da tela de jogo (o portão no
+// frame()). O Novo jogo o recria do zero pelo loadLevel(1).
 let state = createMineState(level);
 // A primeira quebra do nível 2 rende uma fala do Armando — uma vez só.
 let firstBreakDone = false;
@@ -73,19 +103,168 @@ audio.preload();
 // sobre a detecção; a semeadura é só na memória (ver audio.js).
 audio.initAccessibility();
 
+// ---- As telas: título, opções, créditos, saída e o jogo ----
+// O jogo NASCE na tela inicial (o estado da mina criado acima
+// fica dormente: com o menu na tela, o laço não roda o mundo —
+// ver o portão no frame()). O fluxo é o do jogo antigo: uma
+// página, telas que se escondem e se mostram, e cada tela que
+// abre pousa o foco no primeiro controle dela — quem navega por
+// teclado/leitor de telas cai DENTRO do menu, não no vazio.
+// Mostrar uma tela NÃO anuncia nada pelo aria-live: o anúncio é
+// o canal de voz DO JOGO; nos menus, quem lê os botões é o
+// próprio leitor, pela semântica nativa deles. Os sons de
+// interface são os de sempre: ui-move (o tique) a cada mudança
+// de foco dentro dos menus, ui-confirm a cada ativação.
+let screen = 'title';
+const SCREEN_FOCUS = {
+  title: menuNewButton,
+  options: musicVolumeInput,
+  credits: creditsBackButton,
+  exit: exitBackButton,
+  game: null, // no jogo, o foco é do teclado global (as teclas do jogo)
+};
+function showScreen(name) {
+  screen = name;
+  for (const [key, el] of Object.entries(screenEls)) {
+    if (el) el.hidden = key !== name;
+  }
+  const target = SCREEN_FOCUS[name];
+  if (target && target.focus) target.focus();
+}
+// O tique de navegação: foco que muda dentro de um menu se ouve.
+// Antes do desbloqueio do áudio, o playUi cala sozinho (sem
+// contexto, sem som) — o gesto que destrava já é navegação.
+for (const key of ['title', 'options', 'credits', 'exit']) {
+  const el = screenEls[key];
+  if (el && el.addEventListener) el.addEventListener('focusin', () => audio.uiTick());
+}
+
+// ---- Novo jogo: A entrada única do jogo ----
+// A CRIAÇÃO DE PERSONAGEM (próxima fatia da fila de portes)
+// entra AQUI, entre o menu e o mapa 1: menu → criação →
+// startNewGame segue para a fase. Por enquanto, vai direto:
+// troca a música para o tema das fases (corte seco na fronteira)
+// e carrega o mapa 1 exatamente como ele sempre nasceu.
+function startNewGame() {
+  audio.uiConfirm();
+  audio.startMusic('levelTheme');
+  loadLevel(1);
+  showScreen('game');
+  announce('Mina de treinamento. Cave até achar a saída.', true);
+}
+
+// ---- Opções: Áudio e Acessibilidade, ligados na API do motor ----
+// Abrir as opções SINCRONIZA os controles com os valores atuais
+// (volumes das prefs, interruptores pelos valores EFETIVOS); cada
+// mudança aplica NA HORA e persiste pelos setters — é o menu que
+// o designer especificou: Opções → Acessibilidade muda os dois
+// interruptores a qualquer hora, quantas vezes quiser.
+function syncOptionsControls() {
+  const prefsNow = audio.getPrefs();
+  if (musicVolumeInput) musicVolumeInput.value = String(prefsNow.musicVolume);
+  if (sfxVolumeInput) sfxVolumeInput.value = String(prefsNow.sfxVolume);
+  const a11y = audio.getAccessibility();
+  if (soundCuesInput) soundCuesInput.checked = a11y.soundCues;
+  if (screenReaderInput) screenReaderInput.checked = a11y.screenReader;
+}
+function openOptions() {
+  audio.uiConfirm();
+  syncOptionsControls();
+  showScreen('options');
+}
+// A detecção do boot resolve DEPOIS da abertura do jogo (a
+// pergunta ao anfitrião tem o tempo dela): se ela pousar com as
+// opções abertas, os interruptores se sincronizam de novo — a
+// tela nunca mostra um padrão velho como se fosse escolha.
+audio.initAccessibility().then(() => {
+  if (screen === 'options') syncOptionsControls();
+});
+if (musicVolumeInput) {
+  musicVolumeInput.addEventListener('input', () => audio.setMusicVolume(Number(musicVolumeInput.value)));
+}
+if (sfxVolumeInput) {
+  sfxVolumeInput.addEventListener('input', () => audio.setSfxVolume(Number(sfxVolumeInput.value)));
+}
+if (soundCuesInput) {
+  soundCuesInput.addEventListener('change', () => {
+    audio.setSoundCues(soundCuesInput.checked);
+    audio.uiConfirm();
+  });
+}
+if (screenReaderInput) {
+  screenReaderInput.addEventListener('change', () => {
+    audio.setScreenReader(screenReaderInput.checked);
+    audio.uiConfirm();
+  });
+}
+
+// ---- Sair: fecha pela ponte, ou cai na tela de saída ----
+// Com a ponte do Tauri presente, o Sair pede o fechamento da
+// janela pela própria ponte. Sem ponte (navegador puro) ou com a
+// ponte recusando o comando, o jogo mostra a TELA DE SAÍDA — o
+// estado honesto do jogo antigo ("você pode fechar esta janela
+// para sair"). Nada de fingir um fechamento que não houve.
+async function quitGame() {
+  audio.uiConfirm();
+  const internals =
+    (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) || null;
+  if (internals && typeof internals.invoke === 'function') {
+    try {
+      await internals.invoke('plugin:window|close');
+      return; // a janela fechou: nada mais a mostrar
+    } catch {
+      // a ponte recusou (permissão, plataforma): tela de saída
+    }
+  }
+  showScreen('exit');
+}
+
+// A fiação do menu. O Carregar NÃO ganha handler nenhum: o botão
+// nasce DESLIGADO no HTML (o save em tempo real é um item
+// posterior da fila) e é impossível de ativar — sem fingir carga.
+if (menuNewButton) menuNewButton.addEventListener('click', startNewGame);
+if (menuOptionsButton) menuOptionsButton.addEventListener('click', openOptions);
+if (menuCreditsButton) {
+  menuCreditsButton.addEventListener('click', () => {
+    audio.uiConfirm();
+    showScreen('credits');
+  });
+}
+if (menuQuitButton) menuQuitButton.addEventListener('click', quitGame);
+if (optionsBackButton) {
+  optionsBackButton.addEventListener('click', () => {
+    audio.uiConfirm();
+    showScreen('title');
+  });
+}
+if (creditsBackButton) {
+  creditsBackButton.addEventListener('click', () => {
+    audio.uiConfirm();
+    showScreen('title');
+  });
+}
+if (exitBackButton) {
+  exitBackButton.addEventListener('click', () => {
+    audio.uiConfirm();
+    showScreen('title');
+  });
+}
+// O boot pousa na tela inicial (o HTML já nasce assim; a chamada
+// fixa o estado e pousa o foco no primeiro botão do menu).
+showScreen('title');
+
 // Áudio só pode começar após gesto do usuário: destrava na 1ª tecla/clique.
 let audioUnlocked = false;
 async function unlockOnce() {
   if (audioUnlocked) return;
   audioUnlocked = true;
   await audio.unlock();
-  // A música da fase (porte do jogo antigo): o tema em loop nasce
-  // com o desbloqueio, havendo fase ativa — e é UMA presença só:
-  // transições de fase não reiniciam, diálogos e minigame não
-  // param (ver startMusic em audio.js). A arena não pede: lá não
-  // há fase da mina.
-  audio.startMusic();
-  announce('Mina de treinamento. Cave até achar a saída.', true);
+  // A música nasce com o desbloqueio, na faixa da TELA atual
+  // (ver startMusic em audio.js): nos menus, o tema do TÍTULO;
+  // dentro do jogo, o tema das fases — UMA presença contínua por
+  // faixa, que as transições de fase não reiniciam e os diálogos
+  // e o minigame não param. A arena não pede: lá não há fase.
+  audio.startMusic(screen === 'game' ? 'levelTheme' : 'titleTheme');
 }
 window.addEventListener('keydown', unlockOnce);
 window.addEventListener('pointerdown', unlockOnce);
@@ -1380,6 +1559,16 @@ function frame(now) {
   // abaixo lançar um erro, o laço sobrevive em vez de congelar em silêncio.
   requestAnimationFrame(frame);
 
+  // Fora da tela de jogo (título, opções, créditos, saída), o
+  // MUNDO NÃO RODA: nenhuma fase foi carregada para o jogador e
+  // o estado dormente não consome entrada nenhuma. O laço só
+  // mantém o relógio fresco, para a entrada no jogo não herdar
+  // um delta gigante (o MAX_FRAME também seguraria isso).
+  if (screen !== 'game') {
+    lastTime = now;
+    return;
+  }
+
   let delta = (now - lastTime) / 1000;
   lastTime = now;
   if (delta > MAX_FRAME) delta = MAX_FRAME;
@@ -1709,6 +1898,12 @@ resetButton.addEventListener('click', async () => {
 export const testHooks = {
   loadLevel,
   getState: () => state,
+  // Telas e música (fatia da tela inicial): a suíte confere onde
+  // o boot pousa, a entrada única do Novo jogo e a faixa que o
+  // canal de música tem escolhida a cada fronteira.
+  getScreen: () => screen,
+  startNewGame,
+  getMusicTrack: () => audio.getMusicTrack(),
   // Volumes (porte do jogo antigo): a suíte confere os padrões, a
   // aplicação nos ganhos e a persistência pela MESMA API que a
   // futura tela de opções vai usar.
