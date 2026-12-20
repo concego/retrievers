@@ -932,8 +932,16 @@ function handleEvents(events) {
         // (a boss fight do designer — o candidato D do Genny).
         // Corte seco na fronteira, como toda troca do canal; o
         // tema das fases volta quando a luta acaba (o guardião
-        // cai, o Buscador cai ou o exame conclui).
+        // cai, o Buscador cai ou o exame conclui) — ou quando ele
+        // VOLTA A DORMIR no posto ('enemy-slept', logo abaixo).
         audio.startMusic('bossTheme');
+        break;
+      case 'enemy-slept':
+        // O guardião retomou o posto e DORMIU de novo: a luta
+        // acabou sem ninguém cair — a música volta ao tema das
+        // fases. O ciclo é de pega: um novo despertar volta a
+        // levantar o tema do boss pelo 'enemy-woke' de sempre.
+        audio.startMusic('levelTheme');
         break;
       case 'enemy-step':
         // O passo do guardião nasce onde ele está: o pulo se ouve
