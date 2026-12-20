@@ -9,6 +9,7 @@ import {
   createMineState,
   update,
   scanPassagePoints,
+  hasLineOfSight,
   minigameMove,
   minigameDig,
   minigameAbandon,
@@ -1244,14 +1245,26 @@ function frame(now) {
   // mapa 2, a saída nasce revelada, então o farol toca desde o
   // começo. O farol segue o "revealed", não o "buried": saída
   // conhecida tem farol, enterrada ou à vista.
+  // Linha de visão (Correção B, 20/12/2026): o farol também não
+  // atravessa parede — ele só soa enquanto a saída está VISÍVEL
+  // do ponto onde o Buscador está. No mapa 1 não há muros internos,
+  // então nada muda lá; no mapa 2, a porta espera a linha de visão
+  // (entrar na sala leste, por exemplo). Enquanto ocluído, o
+  // temporizador fica ARMADO no teto: recuperar a vista faz o farol
+  // responder já no primeiro quadro visível, sem esperar o
+  // intervalo inteiro — o bip de reencontro é a informação.
   if (state.exit.revealed && !state.complete) {
-    beaconTimer += delta;
-    if (beaconTimer >= BEACON_INTERVAL) {
-      beaconTimer = 0;
-      audio.beaconCue(
-        cellToWorld(state.exit.col, state.exit.row),
-        state.player
-      );
+    if (hasLineOfSight(state, state.player, state.exit)) {
+      beaconTimer += delta;
+      if (beaconTimer >= BEACON_INTERVAL) {
+        beaconTimer = 0;
+        audio.beaconCue(
+          cellToWorld(state.exit.col, state.exit.row),
+          state.player
+        );
+      }
+    } else {
+      beaconTimer = BEACON_INTERVAL;
     }
   } else {
     beaconTimer = 0;
