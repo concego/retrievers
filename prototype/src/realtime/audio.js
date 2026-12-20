@@ -359,6 +359,13 @@ export function createAudio() {
     doorExit() {
       play('doorExit');
     },
+    // A porta TRANCADA do exame: o Enter sem a chave ouve a
+    // fechadura — o baque de METAL do toque no baú (bump-metal, o
+    // WAV do Genny como ele é, sem repitchear nada), nascido na
+    // posição da porta. Metal contra metal: é a trava dizendo não.
+    doorLocked(position) {
+      play('bumpMetal', { gain: 0.9, position });
+    },
     // ---- Fatia 3: armadilhas, elixires e minigame ----
     // Cada armadilha tem o som dela (os legados do jogo antigo):
     // disparou, o ouvido sabe QUAL foi antes de qualquer anúncio.
