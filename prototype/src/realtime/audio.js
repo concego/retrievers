@@ -46,6 +46,20 @@ const FILES = {
   trapIce: 'trap-ice.wav', // o estalo da armadilha de gelo
   trapTremor: 'trap-tremor.wav', // o estrondo da armadilha de tremor
   fireCrackle: 'fire-crackle.wav', // a área em chamas crepitando (Genny: fire)
+  // Fatia dos sons de armadilha — FASE 2 (20/12/2026): cada
+  // armadilha ganha voz de DANO própria e indicador próprio, no
+  // padrão do fireCrackle que o designer elogiou. Candidatos
+  // compostos no Genny, AUDICIONADOS e APROVADOS por ele (o
+  // dano do veneno é a variante B, o chiado ácido — a variante
+  // A, das bolhas, foi descartada). Receitas em
+  // prototype/audio/specs/.
+  fireDamage: 'fire-damage.wav', // o dano do FOGO: labareda curta — queimar, não bater (Genny: fire)
+  poisonZone: 'poison-zone.wav', // o indicador da zona de VENENO: borbulhar tóxico (Genny: stream + bolhas)
+  poisonDamage: 'poison-damage.wav', // o dano do VENENO: chiado ácido com micro-bolhas (Genny: ruído filtrado + pops) — nunca som de golpe
+  iceZone: 'ice-zone.wav', // o indicador do chão CONGELADO: vento frio baixo + sininhos cristalinos (Genny)
+  iceFreeze: 'ice-freeze.wav', // o instante de CONGELAR: a criatura virando estátua (Genny: descida cristalina)
+  tremorDamage: 'tremor-damage.wav', // o dano da onda do TREMOR: baque grave de 58 Hz — o chão acertando pelo corpo (Genny)
+  damageTrapHit: 'damage-trap-hit.wav', // o acerto da armadilha de DANO: estalo de mecanismo e a mordida (Genny: solenóide)
   elixirDrink: 'elixir-drink.wav', // o gole do elixir (Genny: gulp)
   glint: 'glint.wav', // o brilho do tesouro exposto no minigame (Genny: coin curto)
   treasureTick: 'treasure-tick.wav', // o tique metálico: tesouro sob a camada fina (Genny: steel_ball)
@@ -729,10 +743,63 @@ export function createAudio() {
     fireCrackle(position) {
       play('fireCrackle', { gain: 0.55, position });
     },
-    // O chiado do veneno, baixinho e na posição da zona: a área
-    // tóxica se ouve de perto, sem precisar de anúncio repetido.
-    poisonHiss(position) {
-      play('trapPoison', { gain: 0.18, position });
+    // A área tóxica se ouve enquanto dura: o BORBULHAR próprio
+    // dela (poison-zone, o equivalente líquido do crepitar do
+    // fogo), nascendo no centro da zona — a área perigosa se
+    // ouve de perto, sem precisar de anúncio repetido. Substitui
+    // o reúso baixinho do som de disparo (o antigo poisonHiss,
+    // que era o trapPoison a ganho 0,18: a zona não tinha caráter
+    // próprio, só o disparo repetido de longe).
+    poisonZone(position) {
+      play('poisonZone', { gain: 0.55, position });
+    },
+    // O chão congelado se ouve enquanto dura: vento frio baixo
+    // com sininhos cristalinos esparsos (ice-zone), nascendo no
+    // centro da área congelada — o mesmo padrão de família do
+    // crepitar do fogo e do borbulhar do veneno. Antes, o gelo
+    // era SILÊNCIO TOTAL por 30s: nem a presença do chão nem a
+    // drenagem de energia tinham som nenhum.
+    iceZone(position) {
+      play('iceZone', { gain: 0.5, position });
+    },
+    // O instante de congelar: a criatura sem traje e sem
+    // natureza de gelo virando estátua no chão congelado — um
+    // tique cristalino, UMA vez por transição, nascendo na
+    // posição dela (quem emite a transição é a simulação, no
+    // evento 'enemy-froze'; o degelo não tem som).
+    iceFreeze(position) {
+      play('iceFreeze', { position });
+    },
+    // ---- Os danos das armadilhas, um timbre por tipo ----
+    // (Fase 2 dos sons de armadilha.) Até aqui TODO dano de
+    // armadilha/ambiente caía no hurt genérico (o mesmo
+    // trap-damage.wav do contato e da morte) — e o da zona no
+    // guardião caía no enemyHit, o som da picareta: era essa
+    // mentira que fazia a isca no veneno soar como "alguém
+    // batendo nela". Agora a simulação emite a CAUSA e o
+    // controlador roteia: cada tipo machuca com a própria voz,
+    // e UM timbre serve às duas vítimas (Buscador e guardião)
+    // — a espacialização e a distância fazem o resto. Sem
+    // posição, o som é do Buscador (centrado); com posição, é
+    // do guardião (nasce nela).
+    fireDamage(position) {
+      play('fireDamage', { position });
+    },
+    poisonDamage(position) {
+      play('poisonDamage', { position });
+    },
+    // A onda do tremor acertando o Buscador: o baque grave —
+    // o chão acertando pelo corpo, não um golpe.
+    tremorDamage() {
+      play('tremorDamage');
+    },
+    // A armadilha de dano acertando o Buscador: o estalo do
+    // mecanismo e a mordida logo atrás — a máquina primeiro.
+    // (O disparo no vazio, detonada em cadeia longe dele, NÃO
+    // toca este som: nada acertou ninguém; quem conta é o
+    // anúncio.)
+    damageTrapHit() {
+      play('damageTrapHit');
     },
     // O gole: beber o elixir tem som próprio, curto e molhado.
     elixirDrink() {
