@@ -492,7 +492,10 @@ cobrando cada sistema uma vez, sem aula:
   20s na boca da sala. O elixir do cavalo achado na entrada é a
   ferramenta; esperar o ar clarear é a outra decisão.
 - A SALA DO GUARDIÃO (leste, sul): o SLIME GRANDE, o BAÚ e a
-  PORTA TRANCADA, juntos no fundo do mapa.
+  PORTA TRANCADA, juntos no fundo do mapa. O POSTO do guardião
+  é a célula AO LADO do baú (12,10 — apresentação do guardião,
+  20/12/2026): ele guarda o baú de corpo presente, e não dá
+  para saqueá-lo sem enfrentá-lo.
 
 COMBATE (porte da arena validada, números v1): o guardião tem o
 ciclo de pulos da arena (pausa 0,7s / avanço 0,6s a 2,4 u/s,
@@ -539,6 +542,25 @@ personalidade dele aqui. E o exame NÃO tem diálogo de instrução
 nenhum: entrar no mapa 4 aposenta os tópicos de lição da sessão
 (porta, armadilha, sítio) — nem a lição do sítio aparece: o
 minigame do exame abre direto.
+
+A MÚSICA DA LUTA (apresentação do guardião, 20/12/2026): o
+designer pediu uma boss fight de verdade — quando o guardião
+aparece, o tema muda. Ele ouviu dois candidatos compostos no
+Genny para a luta e atribuiu: o **candidato D** (implacável,
+Ré menor, 150 BPM) é O TEMA DESTA LUTA (boss-theme; receita em
+prototype/audio/specs/boss-theme.json); o **candidato E**
+(ameaçador, Lá menor, 132 BPM) ficou RESERVADO para um boss
+mais sombrio no futuro (dark-boss-theme — ativo guardado com a
+atribuição registrada, NÃO ligado a nada ainda). A troca usa o
+canal de faixas da tela inicial, em corte seco: a simulação
+emite 'enemy-woke' UMA vez, na primeira entrada do Buscador no
+alcance da vista do guardião (o despertar que já ligava o ciclo
+de pulos), e o controlador troca para o tema do boss; quando o
+guardião CAI ('enemy-died'), volta o tema das fases; se o
+Buscador cai, o recomeço do exame também restaura o tema das
+fases; e concluir o exame sem matar o guardião (chave + corrida
+até a porta) encerra a luta do mesmo jeito — o tema do boss
+não fica tocando sobre o encerramento.
 
 ## Números v1 — skills e Truques (aprovado)
 
