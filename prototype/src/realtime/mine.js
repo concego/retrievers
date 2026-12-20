@@ -944,6 +944,19 @@ function handleEvents(events) {
           ttl: FLASH_TIME,
         });
         break;
+      case 'enemy-zone-damage': {
+        // A zona cobrando do guardião, ponto a ponto (3/s no
+        // veneno, 7/s no fogo): o som de acerto nele, com freio
+        // de 1s — o Buscador OUVE a isca funcionando sem a
+        // metralhadora de acertos. A morte em si chega pelo
+        // 'enemy-died' de sempre, logo abaixo.
+        const nowEz = performance.now();
+        if (nowEz - lastEnemyZoneHurtAt >= 1000) {
+          lastEnemyZoneHurtAt = nowEz;
+          audio.enemyHit({ x: ev.x, y: ev.y });
+        }
+        break;
+      }
       case 'enemy-died':
         audio.enemyDied({ x: ev.x, y: ev.y });
         // A luta acabou: a música volta ao tema das fases.
@@ -1499,6 +1512,7 @@ const objectBeaconPhases = new Map();
 let fireCrackleTimer = 0.3;
 let poisonHissTimer = 2.0;
 let lastHurtAt = 0; // freio do som de dano das zonas (handleEvents)
+let lastEnemyZoneHurtAt = -Infinity; // freio do som de acerto das zonas NO guardião (~1/s; -Infinity = o primeiro ponto toca já)
 
 // ---- A presença do guardião (porte da arena, na língua da mina) ----
 // A arena validou três avisos de TRANSIÇÃO sobre o inimigo, e o
