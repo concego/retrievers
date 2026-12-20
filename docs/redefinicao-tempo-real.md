@@ -647,6 +647,47 @@ jogos dos anos 90.
   ajuda completa virou documento de referência
   (`docs/ajuda-prototipo.md`), fora da tela.
 
+## Som espacial relativo ao MAPA (decidido em 20/12/2026)
+
+O som espacializado (o caminho do PannerNode) é relativo à
+POSIÇÃO do personagem no mapa — NUNCA à direção para a qual
+ele olha.
+
+- O ouvinte tem a posição do jogador e a orientação FIXA no
+  mapa: norte é sempre "à frente", leste é sempre "à direita"
+  (frente (0, 0, -1) e cima (0, 1, 0) no espaço de áudio; o
+  mundo (x, y) mapeia para (x, 0, y)).
+- Motivo: o olhar do Buscador não tem ajuste fino — é só a
+  última direção do movimento, em degraus. No modelo anterior
+  (relativo ao olhar), cada passo girava o referencial do
+  ouvido: era a causa raiz do "a saída soa sempre para o
+  extremo leste" — as posições entregues ao áudio estavam
+  certas (auditoria empírica das rodadas A e B gravou fonte,
+  ouvinte e direção relativa de cada bip), o referencial é
+  que girava. Esta regra SUPERSEDE o modelo relativo ao olhar.
+- A justificativa do designer (20/12/2026): som relativo ao
+  olhar faria sentido num jogo com TECLAS DE GIRO ou uma
+  TECLA DEDICADA DE DIREÇÃO DO OLHAR — aí o jogador comanda
+  o referencial e o ouvido acompanha. Este jogo é
+  DELIBERADAMENTE simplificado: não tem nenhuma das duas.
+  Sem comando fino do olhar, o referencial estável é o MAPA.
+- Vale para TODOS os sons posicionais — farol da saída, bips
+  de objeto, rocha e passagem, sons de inimigo e de zona — na
+  mina e na arena, que dividem o mesmo motor de áudio
+  (`audio.js`): a mudança é uma só, no `setListener`.
+- NÃO muda: os sons de interface (`playUi`, pan estéreo
+  simples) — em especial os do MINIGAME, cujo pan marca a
+  coluna do sítio — e os sons diretos sem posição. Eles nunca
+  passaram pelo ouvinte, então o comportamento validado deles
+  fica exatamente como estava.
+- Auditado e FORA desta regra (não é som posicional): a
+  varredura de navegação da arena (`nav-audio.js`, só da
+  página de teste da arena) classifica frente/esquerda/direita
+  em relação ao olhar e toca pans de UI; e a ORDEM dos bips
+  de passagem dentro de uma varredura (a partir do olhar) é
+  só a sequência de leitura — a POSIÇÃO de cada bip é a da
+  brecha, fixa no mapa.
+
 ## Pendentes (só implementação — o design fechou)
 
 - A CAMADA VISUAL é parte do jogo, não enfeite: os círculos da arena
