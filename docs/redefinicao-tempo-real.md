@@ -647,12 +647,18 @@ jogos dos anos 90.
   ajuda completa virou documento de referência
   (`docs/ajuda-prototipo.md`), fora da tela.
 
-## Som espacial relativo ao MAPA (decidido em 20/12/2026)
+## NADA é relativo ao olhar — o referencial é o MAPA (decidido em 20/12/2026)
 
-O som espacializado (o caminho do PannerNode) é relativo à
-POSIÇÃO do personagem no mapa — NUNCA à direção para a qual
+Regra final do designer, na forma dele: **"nada deve ser
+relativo ao olhar"**. Vale para o SOM e para QUALQUER
+referência informacional do jogo — posição ouvida, ordem de
+leitura, nome de direção: tudo se mede pelo MAPA e pela
+POSIÇÃO do personagem nele, nunca pela direção para a qual
 ele olha.
 
+- ESCOPO: a regra é DESTE jogo (Retrievers). Não é lei
+  universal dos outros projetos — é a consequência do
+  desenho DESTE jogo (ver o motivo abaixo).
 - O ouvinte tem a posição do jogador e a orientação FIXA no
   mapa: norte é sempre "à frente", leste é sempre "à direita"
   (frente (0, 0, -1) e cima (0, 1, 0) no espaço de áudio; o
@@ -675,18 +681,36 @@ ele olha.
   de objeto, rocha e passagem, sons de inimigo e de zona — na
   mina e na arena, que dividem o mesmo motor de áudio
   (`audio.js`): a mudança é uma só, no `setListener`.
+- A ORDEM dos bips dentro de uma varredura de passagens
+  também é do mapa: sentido HORÁRIO a partir do NORTE
+  (norte → leste → sul → oeste), a mesma venha o último
+  passo de onde vier. Era o último comportamento
+  informacional relativo ao olhar (a sequência de leitura
+  começava do facing); a posição de cada bip continua sendo
+  a da brecha. Auditoria completa do `facing` na mina
+  (20/12/2026): fora a ordem da varredura, nada informacional
+  dependia do olhar — os anúncios do tremor já nomeiam os
+  oito ventos DO MAPA, a onda do tremor já gira em sentido
+  horário a partir do norte, e mira do golpe, alvo da rocha,
+  baú e porta já eram por proximidade.
+- O `facing` continua existindo como dado guardado (última
+  direção de movimento) por UM motivo, e é decisão do
+  designer: o DESENHO do personagem. A orientação VISUAL do
+  Buscador é boa e desejável — quando o sprite substituir o
+  círculo (fatia de arte), a direção desenhada ajuda quem
+  enxerga. Desenho não é referencial: nada de som,
+  informação ou mecânica lê o `facing`.
 - NÃO muda: os sons de interface (`playUi`, pan estéreo
   simples) — em especial os do MINIGAME, cujo pan marca a
-  coluna do sítio — e os sons diretos sem posição. Eles nunca
-  passaram pelo ouvinte, então o comportamento validado deles
-  fica exatamente como estava.
-- Auditado e FORA desta regra (não é som posicional): a
-  varredura de navegação da arena (`nav-audio.js`, só da
-  página de teste da arena) classifica frente/esquerda/direita
-  em relação ao olhar e toca pans de UI; e a ORDEM dos bips
-  de passagem dentro de uma varredura (a partir do olhar) é
-  só a sequência de leitura — a POSIÇÃO de cada bip é a da
-  brecha, fixa no mapa.
+  coluna do sítio na grade dele (grade absoluta, não olhar) —
+  e os sons diretos sem posição. Eles nunca passaram pelo
+  ouvinte, então o comportamento validado deles fica
+  exatamente como estava.
+- FORA do jogo (não é a mina): a varredura de navegação da
+  arena (`nav-audio.js`, só da página de teste da arena)
+  classifica frente/esquerda/direita em relação ao olhar e
+  toca pans de UI — página de teste, fora do escopo da
+  regra e intocada por ela.
 
 ## Pendentes (só implementação — o design fechou)
 
