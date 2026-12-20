@@ -672,7 +672,12 @@ function handleEvents(events) {
           // Fim do EXAME: a porta destrancada se abre (o som dela)
           // e o Armando encerra a prova em diálogo — placeholder
           // mínimo, como a abertura (a voz dele é fatia própria).
+          // Se o Buscador concluiu SEM matar o guardião (pegou a
+          // chave e correu), a luta também acabou: o tema dela não
+          // fica tocando sobre o encerramento — volta o das fases
+          // (se o guardião caiu, a troca já houve e isto é no-op).
           audio.doorExit();
+          audio.startMusic('levelTheme');
           startDialogue(ARMANDO_EXAM_CLOSING_LINES);
         } else if (ev.level === 3) {
           // Fim do mapa 3: a porta se abre (o som dela) e a cena
@@ -915,6 +920,14 @@ function handleEvents(events) {
         break;
       }
       // ---- O exame: combate, a chave e a porta trancada ----
+      case 'enemy-woke':
+        // O guardião ACORDOU: a música troca para o tema da LUTA
+        // (a boss fight do designer — o candidato D do Genny).
+        // Corte seco na fronteira, como toda troca do canal; o
+        // tema das fases volta quando a luta acaba (o guardião
+        // cai, o Buscador cai ou o exame conclui).
+        audio.startMusic('bossTheme');
+        break;
       case 'enemy-step':
         // O passo do guardião nasce onde ele está: o pulo se ouve
         // se aproximando (ouvinte relativo ao mapa, como tudo).
@@ -933,6 +946,8 @@ function handleEvents(events) {
         break;
       case 'enemy-died':
         audio.enemyDied({ x: ev.x, y: ev.y });
+        // A luta acabou: a música volta ao tema das fases.
+        audio.startMusic('levelTheme');
         announce('O guardião caiu!', true);
         break;
       case 'player-hurt':
@@ -944,8 +959,11 @@ function handleEvents(events) {
       case 'player-died': {
         // Caiu no exame: REPROVOU — o mapa recomeça do zero (vida,
         // energia, slime, baú e porta como nasceram). O resto do
-        // lote de eventos era do mapa morto: descarta e sai.
+        // lote de eventos era do mapa morto: descarta e sai. E a
+        // música do recomeço é a das fases: o tema da luta morre
+        // com a tentativa.
         audio.hurt();
+        audio.startMusic('levelTheme');
         loadLevel(4);
         announce('Você caiu. O exame recomeça.', true);
         return;
