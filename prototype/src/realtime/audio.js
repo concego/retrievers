@@ -70,6 +70,18 @@ const FILES = {
   titleTheme: 'title-theme.wav', // tema da TELA INICIAL (candidato B: jornada, 138 BPM)
   guildTheme: 'guild-theme.wav', // tema da GUILDA (candidato A: heroico) — uso futuro
   welcomeTheme: 'welcome-theme.wav', // tema das BOAS-VINDAS (candidato C: varredura) — uso futuro
+  // O tema da LUTA com o guardião do exame (fatia da apresentação
+  // do guardião, 20/12/2026): o designer ouviu dois candidatos de
+  // boss compostos no Genny e escolheu o D (implacável, Ré menor,
+  // 150 BPM) para ESTA luta. O canal troca para ele no DESPERTAR
+  // do guardião ('enemy-woke') e volta ao tema das fases quando o
+  // guardião cai (ou quando o Buscador cai e o exame recomeça) —
+  // quem chama é o controlador, nos eventos da simulação. O
+  // candidato E (ameaçador) é o tema RESERVADO para um boss mais
+  // sombrio no futuro: dark-boss-theme.wav mora nos ativos com a
+  // atribuição registrada, mas NÃO entra nesta tabela — não é
+  // ligado, nem pré-carregado.
+  bossTheme: 'boss-theme.wav', // tema da LUTA com o guardião (candidato D: implacável, 150 BPM)
 };
 
 // ---- Preferências de volume (porte do jogo antigo) ----
