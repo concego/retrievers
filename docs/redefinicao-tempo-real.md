@@ -464,6 +464,11 @@ alugada. Os três abaixo são a prateleira por enquanto:
 - Ao concluir, Armando volta para a guilda e explica os sistemas:
   upgrades, skills, lojas etc. Os meta-sistemas são ensinados DEPOIS
   do exame de campo, na sede.
+- As fases do tutorial (mapas 1–4) tocam o TEMA do jogo antigo
+  (level-theme.wav) em loop — porte da música em 20/12/2026: uma
+  presença contínua que não reinicia nas transições nem para nos
+  diálogos/minigame, com os volumes (música 35, efeitos 70) das
+  preferências do jogo antigo.
 
 ### O exame IMPLEMENTADO (20/12/2026) — o mapa 4, como construído
 
