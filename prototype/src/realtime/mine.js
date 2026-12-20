@@ -31,6 +31,13 @@ const canvas = document.getElementById('view');
 const ctx2d = canvas.getContext('2d');
 const announcer = document.getElementById('announcer');
 const resetButton = document.getElementById('reset');
+// A caixa de diálogo (fatia de diálogos): nome + fala na parte de
+// baixo da tela. Os guardas de existência são para a página nunca
+// quebrar se um elemento faltar — o anúncio (aria-live) segue
+// sendo o canal garantido da fala.
+const dialogueBox = document.getElementById('dialogue');
+const dialogueName = document.getElementById('dialogue-name');
+const dialogueText = document.getElementById('dialogue-text');
 
 // A escala mundo -> pixels sai das dimensões do NÍVEL atual (o
 // mapa 3 é maior que os mapas 1 e 2): quem desenha calcula a sua a
@@ -86,6 +93,69 @@ function announce(text, urgent = false) {
   });
 }
 
+// ---- Diálogos (modelo dos anos 90): o mundo PARA para ler ----
+// Um diálogo é uma fila de linhas { speaker, text } — speaker é o
+// nome de quem fala ('Armando') ou null para linha de SISTEMA
+// (instrução de comando, narração curta). Com o diálogo ABERTO:
+// a simulação não anda (zonas, ondas e temporizadores congelam
+// junto — só o desenho continua), a caixa de diálogo mostra nome
+// e fala na parte de baixo da tela, a linha atual também vai para
+// o aria-live ("Nome: fala", ou só o texto nas linhas de sistema)
+// e o Enter AVANÇA — na última linha, fecha e o mundo retoma.
+// Com o diálogo aberto, o Enter é DELE: nunca interage com o
+// mundo, e as demais teclas de ação/movimento são ignoradas (as
+// bordas são sincronizadas no laço, para nenhuma tecla segurada
+// vazar para o mundo quando a caixa fecha).
+// Diálogo nunca abre DURANTE o minigame: quem disparar um com o
+// sítio aberto entra na FILA e abre quando o minigame fechar.
+let dialogue = null; // { lines, index } do diálogo aberto
+let dialogueQueue = []; // diálogos esperando a vez (arrays de linhas)
+let dialogueEnterWasHeld = false; // borda do Enter dentro do diálogo
+// Instruções de comando: UMA vez por tópico por sessão de jogo.
+// As bandeiras vivem no controlador (não renascem com o nível);
+// recarregar a página é que zera.
+let doorInstructionDone = false;
+let trapInstructionDone = false;
+let siteInstructionDone = false;
+
+function startDialogue(lines) {
+  if (lines && lines.length) dialogueQueue.push(lines);
+}
+function isDialogueOpen() {
+  return dialogue !== null;
+}
+function openDialogue(lines, interactHeld) {
+  dialogue = { lines, index: 0 };
+  // O Enter que disparou a cena (ex.: o Enter que abriu a porta e
+  // concluiu o nível) pode ainda estar segurado: a borda nasce
+  // "já segurada" para ele não pular a primeira linha.
+  dialogueEnterWasHeld = interactHeld;
+  presentDialogueLine();
+}
+function presentDialogueLine() {
+  if (!dialogue) return;
+  const line = dialogue.lines[dialogue.index];
+  if (dialogueBox) {
+    dialogueBox.hidden = false;
+    if (dialogueName) {
+      dialogueName.textContent = line.speaker || '';
+      dialogueName.style.display = line.speaker ? '' : 'none';
+    }
+    if (dialogueText) dialogueText.textContent = line.text;
+  }
+  announce(line.speaker ? `${line.speaker}: ${line.text}` : line.text, true);
+}
+function advanceDialogue() {
+  if (!dialogue) return;
+  dialogue.index++;
+  if (dialogue.index >= dialogue.lines.length) closeDialogue();
+  else presentDialogueLine();
+}
+function closeDialogue() {
+  dialogue = null;
+  if (dialogueBox) dialogueBox.hidden = true;
+}
+
 // Nomes falados dos objetos do mapa 2: a descoberta (near-object) e
 // a batida anunciam o objeto por este nome, curto — é ponto final,
 // não descrição. O baú aberto continua sendo "Baú.".
@@ -103,20 +173,56 @@ const BUMP_ANNOUNCE_INTERVAL = 2500; // ms
 let lastBumpCellKey = null;
 let lastBumpAnnounceAt = 0;
 
-// Falas do Armando no mapa 2 (roteiro da Fatia 2, parte 3 do tutorial).
-const ARMANDO_OPENING =
-  'Armando: Mapa dois. Aqui a sorte prega as peças dela: caixa e barril guardam o que o mundo largou — quebrar é rápido, mas o que se quebra não se desquebra. E nem tudo que reluz precisa de força: baú se abre com a mão, não com a picareta.';
-const ARMANDO_FIRST_BREAK =
-  'Armando: Isso aí. O mundo larga tesouro em qualquer canto — caixa, barril, entulho. Quebrar é o jeito rápido de ver o que tem dentro; só não confunda pressa com talento.';
+// Falas do Armando no mapa 2 (roteiro da Fatia 2, parte 3 do
+// tutorial) — agora LINHAS DE DIÁLOGO: a caixa mostra o nome dele
+// na plaquinha e o aria-live lê "Armando: ..." (o prefixo nasce na
+// apresentação, não no texto).
+const ARMANDO_OPENING_LINES = [
+  {
+    speaker: 'Armando',
+    text: 'Mapa dois. Aqui a sorte prega as peças dela: caixa e barril guardam o que o mundo largou — quebrar é rápido, mas o que se quebra não se desquebra. E nem tudo que reluz precisa de força: baú se abre com a mão, não com a picareta.',
+  },
+];
+const ARMANDO_FIRST_BREAK_LINES = [
+  {
+    speaker: 'Armando',
+    text: 'Isso aí. O mundo larga tesouro em qualquer canto — caixa, barril, entulho. Quebrar é o jeito rápido de ver o que tem dentro; só não confunda pressa com talento.',
+  },
+];
+// A despedida do mapa 2 vira a primeira linha da cena de transição
+// para o mapa 3: o tatu aprova — falando em primeira pessoa, como
+// quem está em cena.
+const ARMANDO_MAP2_DONE_LINE = {
+  speaker: 'Armando',
+  text: 'Mapa dois concluído, Buscador. Eu aprovo — por enquanto.',
+};
 
 // Falas do Armando no mapa 3 (Fatia 3): a abertura entrega o kit de
-// elixires e a filosofia da escavação com conteúdo; o fechamento
-// despede o aluno e provoca o exame. Como sempre: o Armando fala do
-// MUNDO e do ofício — som e interface são assunto dos anúncios.
-const ARMANDO_MAP3_OPENING =
-  'Armando: Mapa três, Buscador — e agora a mina morde de volta. No seu cinto vai um kit meu: um elixir de salamandra, um de urso e um de cavalo. Elixir não é remédio: é decisão tomada ANTES do problema, porque depois dele não há cabeça fria que chegue. Cave com a cabeça: o chão cobra pedágio de quem cava sem pensar, e parede guarda o que o chão não guarda. E se brilhar grande, desenterre com paciência — tesouro não se arranca na pancada; quem bate na peça, quebra a peça.';
-const ARMANDO_MAP3_CLOSING =
-  'Armando: Passou, Buscador. Gastou elixir onde valia, guardou onde não valia — e o brilho saiu inteiro, ou quase. Descansa: o próximo mapa não tem aula nenhuma. Aí a gente vê se aprendeu.';
+// elixires e a filosofia da escavação com conteúdo, em três linhas
+// (o kit, a filosofia do elixir, a paciência do tesouro); o
+// fechamento despede o aluno e provoca o exame. Como sempre: o
+// Armando fala do MUNDO e do ofício — som e interface são assunto
+// dos anúncios e das linhas de sistema.
+const ARMANDO_MAP3_OPENING_LINES = [
+  {
+    speaker: 'Armando',
+    text: 'Mapa três, Buscador — e agora a mina morde de volta. No seu cinto vai um kit meu: um elixir de salamandra, um de urso e um de cavalo.',
+  },
+  {
+    speaker: 'Armando',
+    text: 'Elixir não é remédio: é decisão tomada ANTES do problema, porque depois dele não há cabeça fria que chegue. Cave com a cabeça: o chão cobra pedágio de quem cava sem pensar, e parede guarda o que o chão não guarda.',
+  },
+  {
+    speaker: 'Armando',
+    text: 'E se brilhar grande, desenterre com paciência — tesouro não se arranca na pancada; quem bate na peça, quebra a peça.',
+  },
+];
+const ARMANDO_MAP3_CLOSING_LINES = [
+  {
+    speaker: 'Armando',
+    text: 'Passou, Buscador. Gastou elixir onde valia, guardou onde não valia — e o brilho saiu inteiro, ou quase. Descansa: o próximo mapa não tem aula nenhuma. Aí a gente vê se aprendeu.',
+  },
+];
 
 // Nomes falados dos elixires (anúncios da camada de interface).
 const ELIXIR_NAMES = {
@@ -192,6 +298,11 @@ function loadLevel(next) {
   flashes = [];
   debris = [];
   chestPops = {};
+  // Nível novo, cena limpa: diálogo aberto ou enfileirado morre
+  // aqui (as transições enfileiram a fala NOVA depois de carregar).
+  dialogue = null;
+  dialogueQueue = [];
+  if (dialogueBox) dialogueBox.hidden = true;
   firstBreakDone = false;
   doorInReach = false;
   digWasHeld = false;
@@ -273,7 +384,9 @@ function handleEvents(events) {
         if (ev.coins > 0) audio.collect();
         if (level === 2 && !firstBreakDone) {
           firstBreakDone = true;
-          announce(ARMANDO_FIRST_BREAK, true);
+          // A primeira quebra rende uma CENA: o Armando comenta em
+          // diálogo (o mundo pausa para ler), não em anúncio solto.
+          startDialogue(ARMANDO_FIRST_BREAK_LINES);
         }
         // Achou, anuncia; não achou, silêncio (regra do designer).
         if (ev.coins > 0) announce(`Você achou ${ev.coins} moedas.`);
@@ -288,27 +401,30 @@ function handleEvents(events) {
       case 'level-complete':
         if (ev.level === 3) {
           // Fim do mapa 3: a porta se abre (o som dela) e o Armando
-          // fecha o curso — provocando o exame, que é outra fatia.
+          // fecha o curso em DIÁLOGO — provocando o exame, que é
+          // outra fatia.
           audio.doorExit();
-          announce(ARMANDO_MAP3_CLOSING, true);
+          startDialogue(ARMANDO_MAP3_CLOSING_LINES);
         } else if (ev.level === 2) {
           // A saída do mapa 2 é uma PORTA: concluir é abri-la —
           // trava, giro e peso, no lugar do bip duplo. (A saída do
           // nível 1 é um buraco cavado, sem porta nenhuma: lá o
-          // fechamento continua sendo o exitFound.) E o mapa 3 já
-          // entra com a fala de abertura do Armando.
+          // fechamento continua sendo o exitFound.) E a cena já
+          // emenda: a despedida do tatu vira a primeira linha do
+          // diálogo e a abertura do mapa 3 vem logo atrás dela.
           audio.doorExit();
-          announce('Mapa dois concluído. O tatu aprova — por enquanto.', true);
           loadLevel(3);
-          announce(ARMANDO_MAP3_OPENING, true);
+          startDialogue([ARMANDO_MAP2_DONE_LINE, ...ARMANDO_MAP3_OPENING_LINES]);
         } else {
           audio.exitFound();
-          // Fim do nível 1: o anúncio de conclusão sai e o mapa 2 já
-          // entra com a fala de abertura do Armando (que o sucede no
-          // aria-live, como uma cena que continua).
-          announce('Nível concluído! Você achou a saída.', true);
+          // Fim do nível 1: a conclusão é a linha de sistema que
+          // abre a cena, e a fala de abertura do Armando no mapa 2
+          // é a linha seguinte do mesmo diálogo.
           loadLevel(2);
-          announce(ARMANDO_OPENING, true);
+          startDialogue([
+            { speaker: null, text: 'Nível concluído! Você achou a saída.' },
+            ...ARMANDO_OPENING_LINES,
+          ]);
         }
         break;
       // ---- Fatia 3: conteúdo, armadilhas, elixires, zonas ----
@@ -362,6 +478,16 @@ function handleEvents(events) {
           audio.trapTremor();
           announce('Armadilha de tremor! O chão está tremendo.', true);
         }
+        // A PRIMEIRA armadilha da sessão rende a lição de sistema,
+        // uma vez só: de onde as armadilhas vêm. O diálogo abre no
+        // quadro seguinte (a fila), para o anúncio da armadilha
+        // acima ter o quadro dele antes da caixa tomar a tela.
+        if (!trapInstructionDone) {
+          trapInstructionDone = true;
+          startDialogue([
+            { speaker: null, text: 'Armadilhas moram dentro das células escaváveis.' },
+          ]);
+        }
         break;
       }
       case 'tremor-cell':
@@ -410,9 +536,12 @@ function handleEvents(events) {
         break;
       case 'enter-minigame': {
         // O mundo pausa e o sítio abre: o BRILHO da descoberta e o
-        // tique de confirmação da entrada soam juntos; depois,
-        // instruções uma vez (camada de interface) e a leitura do
-        // ponto inicial do cursor.
+        // tique de confirmação da entrada soam juntos; depois, o
+        // anúncio curto da descoberta e a leitura do ponto inicial
+        // do cursor. A LIÇÃO do minigame não é mais anúncio: é um
+        // diálogo de sistema, uma vez por sessão — e como diálogo
+        // não abre durante o minigame, ele entra na fila e abre
+        // quando o sítio fechar (extração, colapso ou Esc).
         audio.glint(0);
         audio.uiConfirm();
         const mgCell = state.grid[ev.cell.row][ev.cell.col];
@@ -420,10 +549,16 @@ function handleEvents(events) {
         if (ev.resumed) {
           announce('De volta ao sítio, do jeito que você o deixou.', true);
         } else {
-          announce(
-            'Um brilho maior que moedas! Desenterre com paciência: as setas ou WASD movem o cursor, o Espaço cava o ponto, o Esc sai. Cave EM VOLTA da peça para expô-la sem bater nela.',
-            true
-          );
+          announce('Um brilho maior que moedas!', true);
+          if (!siteInstructionDone) {
+            siteInstructionDone = true;
+            startDialogue([
+              {
+                speaker: null,
+                text: 'Desenterre com paciência: cave EM VOLTA do brilho para expor a peça sem bater nela — pancada direta trinca o tesouro, e cada cavada faz o sítio rachar mais. Setas ou WASD movem o cursor, Espaço cava o ponto, Esc sai.',
+              },
+            ]);
+          }
         }
         if (desc) announce(`Cursor: ${desc}.`);
         break;
@@ -964,6 +1099,38 @@ function frame(now) {
 
   const snapshot = input.snapshot();
 
+  // ---- Diálogo na fila abre aqui: sem diálogo aberto e fora do
+  // minigame, o próximo da fila entra em cena. Abrir no TOPO do
+  // quadro (e não no meio dos eventos) dá ao anúncio do evento que
+  // o disparou (a armadilha, as moedas) o quadro dele no aria-live
+  // antes de a caixa tomar a tela.
+  if (!dialogue && !state.minigame && dialogueQueue.length > 0) {
+    openDialogue(dialogueQueue.shift(), snapshot.interact);
+  }
+
+  // ---- Diálogo aberto: o mundo PARA para ler (anos 90) ----
+  // A simulação não anda, o acumulador zera (o tempo do mundo não
+  // corre por baixo da conversa) e as bordas de TODAS as teclas de
+  // ação são sincronizadas a cada quadro: tecla segurada durante o
+  // diálogo não vaza para o mundo quando a caixa fecha. O Enter é
+  // o único gesto que vale aqui: avança a linha; na última, fecha.
+  if (dialogue) {
+    accumulator = 0;
+    const advancePressed = snapshot.interact && !dialogueEnterWasHeld;
+    dialogueEnterWasHeld = snapshot.interact;
+    digWasHeld = snapshot.dig;
+    swingWasHeld = snapshot.swing;
+    interactWasHeld = snapshot.interact;
+    statusWasHeld = snapshot.status;
+    escapeWasHeld = snapshot.escape;
+    for (const t of ['salamander', 'bear', 'horse']) elixirWasHeld[t] = snapshot.elixirHeld[t];
+    if (advancePressed) advanceDialogue();
+    audio.setListener(state.player);
+    updateEffects(delta);
+    render();
+    return;
+  }
+
   // ---- Minigame aberto: o mundo pausa e o quadro é do sítio ----
   // WASD/setas movem o cursor (uma casa por aperto — a borda é a
   // MUDANÇA do vetor de movimento), Espaço cava o ponto do cursor,
@@ -1028,6 +1195,13 @@ function frame(now) {
     elixirPressed = null;
     handleEvents(update(state, simInput, SIM_DT));
     accumulator -= SIM_DT;
+    // Um evento pode ter enfileirado um diálogo (fala do Armando,
+    // lição de sistema): o mundo para JÁ, neste quadro — os passos
+    // restantes do acumulador não correm por baixo da cena.
+    if (dialogue || dialogueQueue.length > 0) {
+      accumulator = 0;
+      break;
+    }
   }
   checkStatusKey(snapshot);
 
@@ -1046,7 +1220,18 @@ function frame(now) {
     const doorDist = Math.hypot(state.player.x - doorPos.x, state.player.y - doorPos.y);
     if (doorDist <= OBJECT_REACH && !doorInReach) {
       doorInReach = true;
-      announce('Você chegou à porta de saída. Aperte Enter para abrir.');
+      if (level === 2 && !doorInstructionDone) {
+        // A PRIMEIRA porta da sessão se apresenta em DIÁLOGO de
+        // sistema (a lição, uma vez só): é uma porta, e porta se
+        // abre com o Enter. Das próximas vezes, vale o anúncio
+        // comum de proximidade, a cada entrada, como manda a regra.
+        doorInstructionDone = true;
+        startDialogue([
+          { speaker: null, text: 'É uma porta. Encoste e aperte Enter para abrir.' },
+        ]);
+      } else {
+        announce('Você chegou à porta de saída. Aperte Enter para abrir.');
+      }
     } else if (doorDist > OBJECT_REACH + 0.3) {
       doorInReach = false;
     }
@@ -1182,4 +1367,16 @@ export const testHooks = {
   getState: () => state,
   getSweepCount: () => passageSweepCount,
   getLastSweep: () => lastPassageSweep,
+  // Diálogos: a suíte confere a cena aberta (quem fala, a linha, o
+  // avanço) sem depender do DOM falso além do essencial.
+  isDialogueOpen: () => dialogue !== null,
+  getDialogue: () =>
+    dialogue
+      ? {
+          speaker: dialogue.lines[dialogue.index].speaker,
+          text: dialogue.lines[dialogue.index].text,
+          index: dialogue.index,
+          total: dialogue.lines.length,
+        }
+      : null,
 };
