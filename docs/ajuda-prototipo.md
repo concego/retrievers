@@ -78,6 +78,7 @@ nível.
 
 ## O que os sons dizem
 
+- Música: as fases tocam o tema do jogo antigo em loop, por baixo de tudo — ele não reinicia quando você troca de mapa nem para quando um diálogo ou o minigame abre. Os volumes de música e de efeitos já existem por dentro (os mesmos padrões do jogo antigo: música 35, efeitos 70, guardados entre sessões), mas a TELA de opções para ajustá-los ainda não foi portada — por enquanto, eles só existem no motor.
 - Passos: você ouve os seus próprios passos ao andar, e o chão muda o som. Em pedra, o passo é seco; sobre terra escavável, vira um baque surdo de terra fofa; sobre um buraco que você já cavou, o passo fica oco e fundo — dá para saber pelo ouvido onde já trabalhou.
 - Farfalhar de terra: ao pisar numa célula escavável, um farfalhar curto de terra — textura, não é um bip — confirma “este chão cava”, uma vez por entrada na célula. Cavar é só no chão sob os seus pés: as células em volta não respondem, e é esse som que marca a célula certa.
 - Batida surda: você bateu numa parede comum e o passo foi cancelado.
