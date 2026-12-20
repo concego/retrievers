@@ -749,6 +749,52 @@ mundo, inclusive a slime".
   a onda do tremor e a drenagem de energia do gelo (que é
   esforço, o custo do traje — não dano de criatura).
 
+### O mapa de som das armadilhas (fase 2, 20/12/2026)
+
+Decisão do Anderson: *"os sons de dano das armadilhas deveriam
+ter sons próprios, e um indicador sonoro personalizado como tem
+na de fogo, que por sinal ficou muito bom"*. O inventário da
+fase 1 mostrou o tamanho do buraco: TODO dano de armadilha/
+ambiente caía num hurt genérico único (o mesmo arquivo do
+contato e da morte), o dano de zona no guardião caía no som da
+picareta (enemyHit — a mentira que lia como "alguém batendo
+nela, procurando o agressor"), o indicador do veneno era o som
+de disparo reusado baixinho, e o GELO era silêncio total. Os
+candidatos foram compostos no Genny, audicionados e aprovados
+por ele (o dano do veneno é a variante B, o chiado ácido; a A,
+das bolhas, foi descartada). O mapa vigente — disparo /
+indicador enquanto ativo / dano:
+
+| Armadilha | Disparo | Indicador | Dano |
+|---|---|---|---|
+| FOGO | trap-fire | fire-crackle (o crepitar, ~0,45s no centro da zona) | fire-damage — labareda curta: queimar, não bater |
+| VENENO | trap-poison | poison-zone — borbulhar tóxico (~2,5s no centro da zona) | poison-damage — chiado ácido com micro-bolhas |
+| GELO | trap-ice | ice-zone — vento frio baixo + sininhos cristalinos (no centro da área congelada) | — (o gelo não tira vida: no Buscador drena energia; na criatura CONGELA — e o instante de congelar tem o tique ice-freeze, uma vez por transição, na posição dela; o degelo é silêncio) |
+| TREMOR | trap-tremor | — (é onda, não zona) | tremor-damage — baque grave: o chão acertando pelo corpo |
+| DANO | — (o disparo É o acerto) | — (instantânea) | damage-trap-hit — estalo de mecanismo e a mordida: a máquina primeiro |
+
+As regras da fiação:
+
+- **O dano roteia PELA CAUSA**: a simulação emite a causa nos
+  eventos (`zone-damage` e `enemy-zone-damage` com
+  `cause: 'fire'|'poison'`) e o controlador escolhe o timbre
+  por ela. **Um timbre por tipo serve às duas vítimas**
+  (Buscador e guardião) — a espacialização e a distância
+  fazem o resto. Zona NUNCA mais é enemyHit.
+- **O acerto da armadilha de dano só soa quando acerta**:
+  detonada em cadeia no vazio, nenhum som de acerto — quem
+  conta é o anúncio (antes o hurt genérico soava até no
+  disparo longe, mentindo um ferimento que não houve).
+- **O gelo ganhou presença**: enquanto houver célula
+  congelada, o indicador venta no centro da área congelada,
+  no mesmo padrão de família do crepitar e do borbulhar
+  (temporizador periódico, posição na área). Sem célula
+  congelada, silêncio.
+- **Combate não mudou**: contato da slime, morte do Buscador
+  e golpes seguem com as vozes que já tinham (o hurt genérico
+  continua sendo a voz do contato e da queda — o que ele não
+  é mais é a voz das armadilhas).
+
 ### Elixires
 
 - Estado: contadores por tipo; o mapa 3 nasce com o KIT do Armando
