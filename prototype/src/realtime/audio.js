@@ -1,8 +1,10 @@
 // audio.js — Camada de áudio (Web Audio).
-// O ouvinte acompanha o jogador; sons de mundo (passos do inimigo, golpe
-// que acerta, aviso de alcance) saem na posição de quem os produziu, via
-// PannerNode — direção e distância vêm do posicionamento, sem loop
-// contínuo nem truque de velocidade.
+// A POSIÇÃO do ouvinte acompanha o jogador, mas a ORIENTAÇÃO dele é
+// FIXA NO MAPA (norte = frente, leste = direita — ver setListener);
+// sons de mundo (passos do inimigo, golpe que acerta, aviso de
+// alcance) saem na posição de quem os produziu, via PannerNode —
+// direção e distância vêm do posicionamento, sem loop contínuo nem
+// truque de velocidade.
 // Sons de interface/navegação usam playUi(), com pan estéreo simples.
 //
 // Reaproveita os WAVs que já existem em prototype/public/audio/.
@@ -130,31 +132,35 @@ export function createAudio() {
     if (!ctx || !ready) return;
     const l = ctx.listener;
     // Mundo 2D (x, y) mapeado para (x, 0, y) no espaço de áudio.
-    // A atribuição é DIRETA, sem setTargetAtTime — correção da
-    // auditoria de áudio (rodada A, 19/12/2026): o olhar do
-    // Buscador gira em degraus discretos (a última direção do
-    // movimento), e a suavização exponencial (τ = 0,03, reagendada
-    // a cada quadro) deixava o referencial do ouvinte ATRASADO em
-    // relação ao giro: um bip disparado logo depois de uma virada
-    // soava rotacionado — vindo do lado errado — e só "endireitava"
-    // nos disparos seguintes, com o olhar já parado. É exatamente
-    // o sintoma relatado no playtest ("primeiro tocou à minha
-    // esquerda; depois de encostar, tocou do lado certo"). Com a
-    // atribuição direta, todo som nasce no referencial DESTE
-    // quadro — o mesmo que a simulação usou para gerá-lo.
+    // A POSIÇÃO do ouvinte acompanha o jogador; a ORIENTAÇÃO é FIXA
+    // NO MAPA: frente = norte do mundo (0, 0, -1), direita = leste,
+    // cima = (0, 1, 0). O player.facing é IGNORADO de propósito —
+    // decisão do designer (20/12/2026) que SUPERSEDE o modelo
+    // relativo ao olhar: neste jogo o olhar do personagem não tem
+    // ajuste fino (é só a última direção do movimento, em degraus),
+    // então girar a imagem sonora com o olhar trocava o referencial
+    // do ouvido a cada passo — era a causa raiz do "a saída soa
+    // sempre para o extremo leste" (o dado da posição estava certo;
+    // o referencial girava). Som espacial é relativo ao MAPA:
+    // norte é sempre "à frente", leste é sempre "à direita", venha
+    // o último passo de onde vier. A assinatura fica (quem chama
+    // continua passando o jogador); só a posição é lida.
+    // A atribuição segue DIRETA, sem setTargetAtTime (correção da
+    // rodada A, 19/12/2026: a suavização exponencial deixava o
+    // referencial atrasado em relação ao quadro).
     if (l.positionX) {
       l.positionX.value = player.x;
       l.positionY.value = 0;
       l.positionZ.value = player.y;
-      l.forwardX.value = player.facing.x;
+      l.forwardX.value = 0;
       l.forwardY.value = 0;
-      l.forwardZ.value = player.facing.y;
+      l.forwardZ.value = -1;
       l.upX.value = 0;
       l.upY.value = 1;
       l.upZ.value = 0;
     } else if (l.setPosition) {
       l.setPosition(player.x, 0, player.y);
-      l.setOrientation(player.facing.x, 0, player.facing.y, 0, 1, 0);
+      l.setOrientation(0, 0, -1, 0, 1, 0);
     }
   }
 
