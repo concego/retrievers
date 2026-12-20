@@ -58,7 +58,40 @@ const FILES = {
   digItem: 'dig-item.wav', // cavou e achou ITEM/elixir (legado)
   digTreasure: 'dig-treasure.wav', // o tesouro EXTRAÍDO (legado)
   digEmpty: 'dig-empty.wav', // cavou e NÃO achou nada (legado): o som diz, a voz cala
+  levelTheme: 'level-theme.wav', // o TEMA das fases do jogo antigo (porte da música, 20/12/2026): toca em loop nas fases da mina
 };
+
+// ---- Preferências de volume (porte do jogo antigo) ----
+// O jogo antigo guardava as preferências em localStorage, na chave
+// 'miner-roguelike.preferences.v1', com musicVolume (padrão 35) e
+// sfxVolume (padrão 70) numa escala de 0 a 100. O porte é fiel:
+// MESMA chave (quem jogou o antigo mantém os volumes), mesmos
+// padrões, mesma escala — e a persistência preserva os demais
+// campos do registro (o idioma, quando a tela de opções voltar).
+// A tela de opções em si é um item POSTERIOR da fila de portes:
+// ela vai se ligar nesta API (getPrefs/setMusicVolume/setSfxVolume),
+// sem tocar no miolo de áudio.
+const PREFS_KEY = 'miner-roguelike.preferences.v1';
+const DEFAULT_MUSIC_VOLUME = 35;
+const DEFAULT_SFX_VOLUME = 70;
+
+function clampVolume(value) {
+  return Math.max(0, Math.min(100, Number(value)));
+}
+
+function loadPrefs() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {};
+  } catch {
+    saved = {};
+  }
+  return {
+    saved,
+    musicVolume: Number.isFinite(saved.musicVolume) ? saved.musicVolume : DEFAULT_MUSIC_VOLUME,
+    sfxVolume: Number.isFinite(saved.sfxVolume) ? saved.sfxVolume : DEFAULT_SFX_VOLUME,
+  };
+}
 
 const PAN_MAX_DISTANCE = 48; // teto do PannerNode (o dobro da arena)
 
@@ -67,6 +100,34 @@ export function createAudio() {
   let buffers = {};
   let ready = false;
   let loadingPromise = null;
+
+  // Volumes (porte do jogo antigo — ver loadPrefs acima). O SFX
+  // ganha um nó MESTRE: tudo que é efeito (play/playUi) termina
+  // nele, e o ganho dele é o sfxVolume. A MÚSICA tem canal PRÓPRIO:
+  // uma fonte em loop através do ganho dela (o musicVolume), ligada
+  // DIRETO no destino — música não passa pelo mestre de efeitos,
+  // como no antigo (elemento de áudio da trilha com volume próprio,
+  // efeitos por outro caminho).
+  const loadedPrefs = loadPrefs();
+  const prefs = {
+    musicVolume: clampVolume(loadedPrefs.musicVolume),
+    sfxVolume: clampVolume(loadedPrefs.sfxVolume),
+  };
+  let sfxMaster = null;
+  let musicGain = null;
+  let musicSource = null;
+  let musicWanted = false;
+
+  function persistPrefs() {
+    try {
+      localStorage.setItem(
+        PREFS_KEY,
+        JSON.stringify({ ...loadedPrefs.saved, musicVolume: prefs.musicVolume, sfxVolume: prefs.sfxVolume })
+      );
+    } catch {
+      // sem armazenamento, o volume vale pela sessão — como no antigo.
+    }
+  }
 
   async function loadBuffer(name) {
     for (const base of BASE_PATHS) {
@@ -85,7 +146,53 @@ export function createAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ctx = new AC();
+    sfxMaster = ctx.createGain();
+    sfxMaster.gain.value = prefs.sfxVolume / 100;
+    sfxMaster.connect(ctx.destination);
+    musicGain = ctx.createGain();
+    musicGain.gain.value = prefs.musicVolume / 100;
+    musicGain.connect(ctx.destination);
     return true;
+  }
+
+  // ---- A música: o tema das fases, em loop ----
+  // UMA presença contínua por toda a mina: nasce quando o áudio
+  // destrava (primeiro gesto) com uma fase ativa — quem pede é o
+  // controlador (startMusic no unlock dele) — e NÃO reinicia nas
+  // transições de fase, NÃO para nos diálogos nem no minigame (o
+  // mundo pausa; a música é DA fase, segue tocando — a regra do
+  // jogo antigo, que só pausava a trilha no menu de pausa, adaptada:
+  // aqui ela roda durante o jogo da fase). Volume 0 não impede o
+  // nascimento: quem silencia é o GANHO do canal (como no antigo,
+  // em que baixar o slider zerava o volume do elemento, sem matá-
+  // lo) — subir o volume depois é só o ganho voltar. Parar de
+  // verdade é stopMusic(), para quando sair do contexto da mina;
+  // no fluxo do protótipo não há outra parada.
+  function maybeStartMusic() {
+    if (!musicWanted || musicSource || !ctx || !ready || !buffers.levelTheme) return;
+    if (ctx.state !== 'running') return;
+    musicSource = ctx.createBufferSource();
+    musicSource.buffer = buffers.levelTheme;
+    musicSource.loop = true;
+    musicSource.connect(musicGain);
+    musicSource.start();
+  }
+
+  function startMusic() {
+    musicWanted = true;
+    maybeStartMusic();
+  }
+
+  function stopMusic() {
+    musicWanted = false;
+    if (musicSource) {
+      try {
+        musicSource.stop();
+      } catch {
+        // fonte já parada: nada a fazer
+      }
+      musicSource = null;
+    }
   }
 
   // Pré-carga, separada do desbloqueio: cria o AudioContext e busca +
@@ -112,6 +219,9 @@ export function createAudio() {
       const failed = names.filter((name) => !buffers[name]);
       if (failed.length) console.warn('[audio] buffers que falharam:', failed);
       ready = true;
+      // Se o gesto chegou ANTES da carga (unlock sem esperar), é
+      // aqui que a música finalmente pode nascer.
+      maybeStartMusic();
     })();
     return loadingPromise;
   }
@@ -126,6 +236,7 @@ export function createAudio() {
     // por ela, para o unlock nunca mais bloquear no carregamento.
     preload();
     if (ctx.state === 'suspended') await ctx.resume();
+    maybeStartMusic();
   }
 
   function setListener(player) {
@@ -191,9 +302,9 @@ export function createAudio() {
     const gainNode = ctx.createGain();
     gainNode.gain.value = gain;
     if (position) {
-      source.connect(gainNode).connect(makePanner(position.x, position.y)).connect(ctx.destination);
+      source.connect(gainNode).connect(makePanner(position.x, position.y)).connect(sfxMaster);
     } else {
-      source.connect(gainNode).connect(ctx.destination);
+      source.connect(gainNode).connect(sfxMaster);
     }
     source.start();
   }
@@ -210,9 +321,9 @@ export function createAudio() {
     if (ctx.createStereoPanner) {
       const panner = ctx.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, pan));
-      source.connect(gainNode).connect(panner).connect(ctx.destination);
+      source.connect(gainNode).connect(panner).connect(sfxMaster);
     } else {
-      source.connect(gainNode).connect(ctx.destination);
+      source.connect(gainNode).connect(sfxMaster);
     }
     source.start();
   }
@@ -221,6 +332,27 @@ export function createAudio() {
     preload,
     unlock,
     setListener,
+    // Música e volumes (porte do jogo antigo): o controlador pede
+    // a música no unlock; a futura tela de opções se liga nos
+    // volumes por esta API — get devolve uma CÓPIA, set valida,
+    // persiste e aplica no ganho NA HORA.
+    startMusic,
+    stopMusic,
+    getPrefs() {
+      return { musicVolume: prefs.musicVolume, sfxVolume: prefs.sfxVolume };
+    },
+    setMusicVolume(value) {
+      if (!Number.isFinite(Number(value))) return;
+      prefs.musicVolume = clampVolume(value);
+      persistPrefs();
+      if (musicGain) musicGain.gain.value = prefs.musicVolume / 100;
+    },
+    setSfxVolume(value) {
+      if (!Number.isFinite(Number(value))) return;
+      prefs.sfxVolume = clampVolume(value);
+      persistPrefs();
+      if (sfxMaster) sfxMaster.gain.value = prefs.sfxVolume / 100;
+    },
     playUi,
     swing() {
       play('swing');
