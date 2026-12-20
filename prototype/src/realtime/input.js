@@ -13,6 +13,10 @@
 //   o nível (aprovado pelo Anderson em 15/12/2026).
 // - Enter = interagir (Fatia 2): a tecla universal de interação —
 //   falar, confirmar, abrir baú. Aqui ela abre o baú do mapa 2.
+// - 1/2/3 = elixires (Fatia 3): uma tecla por elixir — 1 salamandra,
+//   2 urso, 3 cavalo. Beber é decisão tomada na hora, sem menu.
+// - Esc = abandonar o minigame de desenterrar (Fatia 3): o sítio
+//   fica como está e o jogo volta ao mapa.
 const MOVE_KEYS = {
   ArrowLeft: { x: -1, y: 0 },
   KeyA: { x: -1, y: 0 },
@@ -27,12 +31,14 @@ const SWING_KEY = 'ControlRight';
 const DIG_KEY = 'Space';
 const STATUS_KEY = 'KeyH';
 const INTERACT_KEY = 'Enter';
+const ELIXIR_KEYS = { Digit1: 'salamander', Digit2: 'bear', Digit3: 'horse' };
+const ESCAPE_KEY = 'Escape';
 
 export function createInput(target = window) {
   const held = new Set();
 
   function onKeyDown(event) {
-    if (MOVE_KEYS[event.code] || event.code === SWING_KEY || event.code === DIG_KEY || event.code === STATUS_KEY || event.code === INTERACT_KEY) {
+    if (MOVE_KEYS[event.code] || event.code === SWING_KEY || event.code === DIG_KEY || event.code === STATUS_KEY || event.code === INTERACT_KEY || ELIXIR_KEYS[event.code] || event.code === ESCAPE_KEY) {
       // Evita rolar a página com setas/espaço enquanto joga.
       event.preventDefault();
       held.add(event.code);
@@ -63,6 +69,13 @@ export function createInput(target = window) {
           moveY += dir.y;
         }
       }
+      // O elixir apertado neste retrato (o nome dele), ou null: se
+      // mais de uma tecla de elixir estiver segurada, vale a de
+      // menor número — o controlador consome a borda uma vez só.
+      let elixir = null;
+      for (const code of Object.keys(ELIXIR_KEYS)) {
+        if (held.has(code)) { elixir = ELIXIR_KEYS[code]; break; }
+      }
       return {
         moveX: Math.max(-1, Math.min(1, moveX)),
         moveY: Math.max(-1, Math.min(1, moveY)),
@@ -70,6 +83,13 @@ export function createInput(target = window) {
         dig: held.has(DIG_KEY),
         status: held.has(STATUS_KEY),
         interact: held.has(INTERACT_KEY),
+        elixir,
+        elixirHeld: {
+          salamander: held.has('Digit1'),
+          bear: held.has('Digit2'),
+          horse: held.has('Digit3'),
+        },
+        escape: held.has(ESCAPE_KEY),
       };
     },
     destroy() {

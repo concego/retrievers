@@ -9,10 +9,11 @@ import {
   createMineState,
   update,
   scanPassagePoints,
-  COLS,
-  ROWS,
+  minigameMove,
+  minigameDig,
+  minigameAbandon,
+  sitePointDesc,
   CELL,
-  WORLD_WIDTH,
   PLAYER_RADIUS,
   BREAKABLE_HP,
   CONTAINER_HP,
@@ -30,7 +31,9 @@ const ctx2d = canvas.getContext('2d');
 const announcer = document.getElementById('announcer');
 const resetButton = document.getElementById('reset');
 
-const SCALE = canvas.width / WORLD_WIDTH; // mundo -> pixels
+// A escala mundo -> pixels sai das dimensões do NÍVEL atual (o
+// mapa 3 é maior que os mapas 1 e 2): quem desenha calcula a sua a
+// cada quadro, a partir do estado.
 
 let level = 1;
 let state = createMineState(level);
@@ -101,6 +104,31 @@ const ARMANDO_OPENING =
   'Armando: Mapa dois. Aqui a sorte prega as peças dela: caixa e barril guardam o que o mundo largou — quebrar é rápido, mas o que se quebra não se desquebra. E nem tudo que reluz precisa de força: baú se abre com a mão, não com a picareta.';
 const ARMANDO_FIRST_BREAK =
   'Armando: Isso aí. O mundo larga tesouro em qualquer canto — caixa, barril, entulho. Quebrar é o jeito rápido de ver o que tem dentro; só não confunda pressa com talento.';
+
+// Falas do Armando no mapa 3 (Fatia 3): a abertura entrega o kit de
+// elixires e a filosofia da escavação com conteúdo; o fechamento
+// despede o aluno e provoca o exame. Como sempre: o Armando fala do
+// MUNDO e do ofício — som e interface são assunto dos anúncios.
+const ARMANDO_MAP3_OPENING =
+  'Armando: Mapa três, Buscador — e agora a mina morde de volta. No seu cinto vai um kit meu: um elixir de salamandra, um de urso e um de cavalo. Elixir não é remédio: é decisão tomada ANTES do problema, porque depois dele não há cabeça fria que chegue. Cave com a cabeça: o chão cobra pedágio de quem cava sem pensar, e parede guarda o que o chão não guarda. E se brilhar grande, desenterre com paciência — tesouro não se arranca na pancada; quem bate na peça, quebra a peça.';
+const ARMANDO_MAP3_CLOSING =
+  'Armando: Passou, Buscador. Gastou elixir onde valia, guardou onde não valia — e o brilho saiu inteiro, ou quase. Descansa: o próximo mapa não tem aula nenhuma. Aí a gente vê se aprendeu.';
+
+// Nomes falados dos elixires (anúncios da camada de interface).
+const ELIXIR_NAMES = {
+  salamander: 'elixir da salamandra',
+  bear: 'elixir do urso',
+  horse: 'elixir do cavalo',
+};
+// Nome falável de um conteúdo revelado/destruído (tremor e fogo).
+function contentName(summary) {
+  if (!summary) return 'algo';
+  if (summary.kind === 'coins') return 'moedas';
+  if (summary.kind === 'elixir') return `um ${ELIXIR_NAMES[summary.elixir] || 'elixir'}`;
+  if (summary.kind === 'trap') return 'uma armadilha';
+  if (summary.kind === 'site') return 'um brilho maior que moedas';
+  return 'algo';
+}
 
 // ---- Efeitos visuais transitórios (só desenho; a verdade é a sim) ----
 // Flash do golpe: um clarão breve sobre a célula acertada. Destroços:
@@ -180,6 +208,12 @@ function loadLevel(next) {
   passageBeeps = [];
   passageSweepCount = 0;
   lastPassageSweep = null;
+  elixirWasHeld = { salamander: false, bear: false, horse: false };
+  escapeWasHeld = false;
+  prevMgMove = { x: 0, y: 0 };
+  fireCrackleTimer = 0.3;
+  poisonHissTimer = 2.0;
+  lastHurtAt = 0;
 }
 
 function handleEvents(events) {
@@ -237,13 +271,21 @@ function handleEvents(events) {
         announce(`Você abriu o baú e achou ${ev.coins} moedas.`, true);
         break;
       case 'level-complete':
-        if (ev.level === 2) {
+        if (ev.level === 3) {
+          // Fim do mapa 3: a porta se abre (o som dela) e o Armando
+          // fecha o curso — provocando o exame, que é outra fatia.
+          audio.doorExit();
+          announce(ARMANDO_MAP3_CLOSING, true);
+        } else if (ev.level === 2) {
           // A saída do mapa 2 é uma PORTA: concluir é abri-la —
           // trava, giro e peso, no lugar do bip duplo. (A saída do
           // nível 1 é um buraco cavado, sem porta nenhuma: lá o
-          // fechamento continua sendo o exitFound.)
+          // fechamento continua sendo o exitFound.) E o mapa 3 já
+          // entra com a fala de abertura do Armando.
           audio.doorExit();
           announce('Mapa dois concluído. O tatu aprova — por enquanto.', true);
+          loadLevel(3);
+          announce(ARMANDO_MAP3_OPENING, true);
         } else {
           audio.exitFound();
           // Fim do nível 1: o anúncio de conclusão sai e o mapa 2 já
@@ -254,6 +296,119 @@ function handleEvents(events) {
           announce(ARMANDO_OPENING, true);
         }
         break;
+      // ---- Fatia 3: conteúdo, armadilhas, elixires, zonas ----
+      case 'content-coins':
+        // Moedas desenterradas: som de coleta e o ganho anunciado
+        // curto, na forma da especificação ("+N moedas").
+        audio.collect();
+        announce(`+${ev.amount} moedas.`);
+        break;
+      case 'content-elixir':
+        audio.collect();
+        announce(`Você achou o ${ELIXIR_NAMES[ev.elixir]}.`);
+        break;
+      case 'treasure-auto':
+        // Picareta acima do tier: o tesouro sai direto, sem
+        // minigame — a recompensa de ter subido a ferramenta.
+        audio.collect();
+        announce(
+          `Você desenterrou o tesouro inteiro, sem minigame — a picareta está acima do tier dele. Vale ${ev.value} moedas.`,
+          true
+        );
+        break;
+      case 'trap': {
+        // Cada armadilha tem som e anúncio próprios: disparou, o
+        // jogador sabe QUAL foi e o que ela está fazendo.
+        if (ev.trap === 'damage') {
+          audio.hurt();
+          announce(
+            ev.damage > 0
+              ? `Armadilha! Você sofreu ${ev.damage} de dano.`
+              : 'Uma armadilha de dano disparou longe de você.',
+            true
+          );
+        } else if (ev.trap === 'fire') {
+          audio.trapFire();
+          announce(
+            ev.prevented
+              ? 'Armadilha de fogo! A salamandra segurou a explosão — mas a área está em chamas.'
+              : ev.damage > 0
+                ? `Armadilha de fogo! Você sofreu ${ev.damage} de dano — e a área está em chamas.`
+                : 'Uma armadilha de fogo disparou — a área está em chamas.',
+            true
+          );
+        } else if (ev.trap === 'poison') {
+          audio.trapPoison();
+          announce('Armadilha de veneno! A área ao redor está tóxica.', true);
+        } else if (ev.trap === 'ice') {
+          audio.trapIce();
+          announce('Armadilha de gelo! Tudo ao redor congelou.', true);
+        } else if (ev.trap === 'tremor') {
+          audio.trapTremor();
+          announce('Armadilha de tremor! O chão está tremendo.', true);
+        }
+        break;
+      }
+      case 'tremor-cell':
+        // A onda passando: um clarão breve na célula alcançada.
+        flashes.push({ col: ev.cell.col, row: ev.cell.row, ttl: FLASH_TIME });
+        break;
+      case 'tremor-hit':
+        audio.hurt();
+        announce(`O tremor te acertou: ${ev.damage} de dano.`);
+        break;
+      case 'tremor-reveal':
+        announce(`O tremor revelou ${contentName(ev.content)} ao ${ev.dir}.`);
+        break;
+      case 'content-burned':
+        // O fogo consumiu um conteúdo que o tremor tinha revelado:
+        // patrimônio sabido, perda anunciada.
+        announce(`O fogo destruiu ${contentName(ev.content)} ao ${ev.dir}.`, true);
+        break;
+      case 'zone-damage': {
+        // O preço por segundo das zonas: som de dano com freio —
+        // anunciar ponto a ponto viraria metralhadora no leitor.
+        const nowHurt = performance.now();
+        if (nowHurt - lastHurtAt >= 450) {
+          lastHurtAt = nowHurt;
+          audio.hurt();
+        }
+        break;
+      }
+      case 'zone-ended':
+        if (ev.kind === 'fire') announce('O fogo se apagou.');
+        else announce('O ar clareou: a área não está mais tóxica.');
+        break;
+      case 'dig-frozen':
+        announce('Congelado demais para cavar. O elixir do urso destrava a escavação.', true);
+        break;
+      case 'elixir-drank':
+        audio.elixirDrink();
+        announce(`Você bebeu o ${ELIXIR_NAMES[ev.elixir]}. 15 segundos de efeito.`, true);
+        break;
+      case 'elixir-expired':
+        announce(`O efeito do ${ELIXIR_NAMES[ev.elixir]} acabou.`);
+        break;
+      case 'elixir-refused':
+        if (ev.reason === 'active') announce(`O ${ELIXIR_NAMES[ev.elixir]} já está fazendo efeito.`);
+        else announce(`Você não tem o ${ELIXIR_NAMES[ev.elixir]}.`);
+        break;
+      case 'enter-minigame': {
+        // O mundo pausa e o sítio abre: instruções uma vez (camada
+        // de interface) e a leitura do ponto inicial do cursor.
+        const mgCell = state.grid[ev.cell.row][ev.cell.col];
+        const desc = mgCell && mgCell.site ? sitePointDesc(mgCell.site, 0, 0) : '';
+        if (ev.resumed) {
+          announce('De volta ao sítio, do jeito que você o deixou.', true);
+        } else {
+          announce(
+            'Um brilho maior que moedas! Desenterre com paciência: as setas ou WASD movem o cursor, o Espaço cava o ponto, o Esc sai. Cave EM VOLTA da peça para expô-la sem bater nela.',
+            true
+          );
+        }
+        if (desc) announce(`Cursor: ${desc}.`);
+        break;
+      }
       case 'exhausted':
         announce('Você está exausto. Pare para recuperar o fôlego.', true);
         break;
@@ -315,13 +470,87 @@ let digWasHeld = false;
 let swingWasHeld = false;
 let interactWasHeld = false;
 
+// ---- Elixires (1/2/3) e Esc: bordas por tecla, como os demais ----
+let elixirWasHeld = { salamander: false, bear: false, horse: false };
+let escapeWasHeld = false;
+
+// ---- O minigame de desenterrar: eventos vindos da simulação ----
+// Enquanto o minigame roda, o mundo está pausado e quem fala é
+// esta camada: sons e anúncios cobrem tudo o que o visual mostra
+// (camadas, brilho exposto, trinca, medidor de colapso).
+let prevMgMove = { x: 0, y: 0 };
+function currentSite() {
+  const mg = state.minigame;
+  if (!mg) return null;
+  const cell = state.grid[mg.row][mg.col];
+  return cell ? cell.site : null;
+}
+function handleMinigameEvents(events) {
+  for (const ev of events) {
+    switch (ev.type) {
+      case 'mg-cursor':
+        // Mover o cursor É ler o ponto: a descrição dele é o anúncio.
+        announce(ev.desc);
+        break;
+      case 'mg-dig':
+        // A cavada soa pela camada que SOBROU no ponto: grossa
+        // cava grave, fina cava mais alto, aberto é o fim da rocha.
+        audio.digTick((2 - ev.layer) / 2);
+        announce(ev.desc);
+        break;
+      case 'mg-warning':
+        // O tique metálico: tem peça bem embaixo da camada fina —
+        // cavar ESTE ponto de novo é pancada nela.
+        audio.treasureTick();
+        announce('Tique metálico: tem tesouro bem embaixo desta camada fina.', true);
+        break;
+      case 'mg-strike':
+        audio.treasureCrack();
+        announce(`Você bateu no tesouro! A peça perdeu valor. Colapso em ${ev.collapse}%.`, true);
+        break;
+      case 'mg-exposed': {
+        // O brilho nasce com pan na coluna do ponto exposto.
+        const site = currentSite();
+        const pan = site && site.cols > 1 ? (ev.cursor.c / (site.cols - 1)) * 2 - 1 : 0;
+        audio.glint(pan);
+        announce(`Parte do tesouro exposta (${ev.done} de ${ev.total}).`);
+        break;
+      }
+      case 'mg-extracted':
+        audio.collect();
+        announce(`Você desenterrou o tesouro! Vale ${ev.value} moedas.`, true);
+        break;
+      case 'mg-collapse':
+        audio.breakObject();
+        if (ev.surface === 'wall') {
+          announce(`A parede desmoronou! Você sofreu ${ev.damage} de dano — e o tesouro se perdeu.`, true);
+        } else {
+          announce('O sítio desmoronou e o tesouro foi soterrado. Perdeu-se.', true);
+        }
+        break;
+      case 'mg-abandon':
+        announce('Você se afastou do sítio. Ele fica como está, esperando.');
+        break;
+    }
+  }
+}
+
 // ---- Status (tecla H): anuncia na borda de subida, uma vez por aperto ----
 let statusWasHeld = false;
+const ELIXIR_SHORT = { salamander: 'salamandra', bear: 'urso', horse: 'cavalo' };
 function checkStatusKey(snapshot) {
   if (snapshot.status && !statusWasHeld) {
     const { player } = state;
     let text = `Vida ${Math.round(player.hp)}. Energia ${Math.round(player.energy)}.`;
     if (player.exhausted) text += ' Você está exausto.';
+    if (level === 3) {
+      text += ` Elixires: salamandra ${state.elixirs.salamander}, urso ${state.elixirs.bear}, cavalo ${state.elixirs.horse}.`;
+      for (const t of ['salamander', 'bear', 'horse']) {
+        if (state.effects[t] > state.time) {
+          text += ` Efeito ativo: ${ELIXIR_SHORT[t]}, mais ${Math.ceil(state.effects[t] - state.time)} segundos.`;
+        }
+      }
+    }
     if (state.complete) text += ' Nível concluído.';
     announce(text, true);
   }
@@ -331,21 +560,31 @@ function checkStatusKey(snapshot) {
 // ---- Desenho mínimo (não é a fonte da verdade) ----
 function render() {
   const { player } = state;
+  const SCALE = Math.min(canvas.width / state.worldW, canvas.height / state.worldH);
   ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Conjuntos das zonas ativas (fogo/veneno), para os véus de cor.
+  const fireCells = new Set();
+  const poisonCells = new Set();
+  for (const zone of state.zones) {
+    const set = zone.kind === 'fire' ? fireCells : poisonCells;
+    for (const c of zone.cells) set.add(`${c.col},${c.row}`);
+  }
 
   // Células por tipo: parede em marrom-acinzentado, chão aberto escuro;
   // terra escavável em marrom-claro terroso com borda mais clara
   // (destaque visual da área que cava); buraco aberto bem escuro;
-  // a saída do nível 1, depois de revelada, é verde — a do mapa 2 é
-  // uma PORTA de madeira, desenhada como porta logo abaixo.
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
+  // a saída do nível 1, depois de revelada, é verde — a dos mapas 2
+  // e 3 é uma PORTA de madeira, desenhada como porta logo abaixo.
+  for (let row = 0; row < state.rows; row++) {
+    for (let col = 0; col < state.cols; col++) {
       const cell = state.grid[row][col];
       const px = col * CELL * SCALE;
       const py = row * CELL * SCALE;
       const size = CELL * SCALE;
-      if (cell.type === 'exit') ctx2d.fillStyle = level === 2 ? '#7a4a21' : '#2e7d32';
+      if (cell.type === 'exit') ctx2d.fillStyle = level >= 2 ? '#7a4a21' : '#2e7d32';
       else if (cell.type === 'wall') ctx2d.fillStyle = '#6e5a44';
+      else if (cell.type === 'rock') ctx2d.fillStyle = '#7a7264';
       else if (cell.type === 'diggable') ctx2d.fillStyle = '#a67c52';
       else if (cell.type === 'dug') ctx2d.fillStyle = '#17100a';
       else if (cell.type === 'breakable') ctx2d.fillStyle = '#8a7358';
@@ -355,6 +594,40 @@ function render() {
       else if (cell.type === 'chest-open') ctx2d.fillStyle = '#777';
       else ctx2d.fillStyle = '#222';
       ctx2d.fillRect(px, py, size, size);
+      // Véus das zonas ativas: o fogo tremula laranja/vermelho; o
+      // veneno é um verde doentio parado.
+      const cellKey = `${col},${row}`;
+      if (fireCells.has(cellKey)) {
+        ctx2d.fillStyle = `rgba(255, ${90 + Math.floor(Math.random() * 70)}, 20, 0.5)`;
+        ctx2d.fillRect(px, py, size, size);
+      } else if (poisonCells.has(cellKey)) {
+        ctx2d.fillStyle = 'rgba(110, 200, 90, 0.35)';
+        ctx2d.fillRect(px, py, size, size);
+      }
+      // Célula congelada: o véu azul-gelo por cima de tudo o que ela for.
+      if (cell.frozenUntil > state.time) {
+        ctx2d.fillStyle = 'rgba(165, 215, 255, 0.45)';
+        ctx2d.fillRect(px, py, size, size);
+      }
+      // Conteúdo REVELADO pelo tremor: uma moldura dourada fina —
+      // a célula já contou o que esconde.
+      if (cell.revealed && cell.content) {
+        ctx2d.strokeStyle = '#ffd54f';
+        ctx2d.lineWidth = 2;
+        ctx2d.strokeRect(px + 3, py + 3, size - 6, size - 6);
+      }
+      // Sítio já aberto e não resolvido: um losango dourado marca o
+      // brilho esperando — dá para achar o caminho de volta a ele.
+      if (cell.site && !cell.siteResolved) {
+        ctx2d.fillStyle = '#ffd54f';
+        ctx2d.beginPath();
+        ctx2d.moveTo(px + size / 2, py + size * 0.25);
+        ctx2d.lineTo(px + size * 0.72, py + size / 2);
+        ctx2d.lineTo(px + size / 2, py + size * 0.75);
+        ctx2d.lineTo(px + size * 0.28, py + size / 2);
+        ctx2d.closePath();
+        ctx2d.fill();
+      }
       if (cell.type === 'diggable') {
         ctx2d.strokeStyle = '#c49a6c';
         ctx2d.lineWidth = 2;
@@ -403,9 +676,12 @@ function render() {
       // Estágio de dano dos objetos quebráveis: as rachaduras contam
       // o quanto o objeto já cedeu — 1 linha abaixo de 50% de dano,
       // 2 linhas (um X) de 50% para cima. Objeto inteiro, sem linha.
-      if (cell.type === 'breakable' || cell.type === 'crate' || cell.type === 'barrel') {
-        const maxHp = cell.type === 'breakable' ? BREAKABLE_HP : CONTAINER_HP;
-        const damage = 1 - Math.max(0, cell.hp) / maxHp;
+      // A ROCHA entra na mesma língua: a "vida" dela é a dureza que
+      // falta cavar — rachou, a escavação está andando.
+      if (cell.type === 'breakable' || cell.type === 'crate' || cell.type === 'barrel' || cell.type === 'rock') {
+        const damage = cell.type === 'rock'
+          ? 1 - Math.max(0, cell.hardness) / cell.maxHardness
+          : 1 - Math.max(0, cell.hp) / (cell.type === 'breakable' ? BREAKABLE_HP : CONTAINER_HP);
         if (damage > 0) {
           ctx2d.strokeStyle = '#3a2d1c';
           ctx2d.lineWidth = 2;
@@ -452,6 +728,59 @@ function render() {
     (player.y + player.facing.y * 0.9) * SCALE
   );
   ctx2d.stroke();
+
+  // ---- O painel do MINIGAME de desenterrar ----
+  // Com o minigame aberto, o mundo escurece e o sítio vira um
+  // painel centrado: pontos sombreados pela CAMADA (grossa escura,
+  // fina mais clara, aberto quase no osso), o tesouro dourado onde
+  // já está exposto, o cursor contornado de branco e, acima, a
+  // barra do medidor de colapso enchendo de vermelho.
+  if (state.minigame) {
+    const site = currentSite();
+    if (site) {
+      const mg = state.minigame;
+      ctx2d.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+      const cs = 46; // pixels por ponto do sítio
+      const pw = site.cols * cs;
+      const ph = site.rows * cs;
+      const ox = (canvas.width - pw) / 2;
+      const oy = (canvas.height - ph) / 2 + 12;
+      for (let r = 0; r < site.rows; r++) {
+        for (let c = 0; c < site.cols; c++) {
+          const layer = site.layers[r][c];
+          const isTreasure = site.treasure.has(`${c},${r}`);
+          if (isTreasure && layer === 0) ctx2d.fillStyle = '#ffd54f';
+          else if (layer === 2) ctx2d.fillStyle = '#4a3826';
+          else if (layer === 1) ctx2d.fillStyle = '#7d6242';
+          else ctx2d.fillStyle = '#241a10';
+          ctx2d.fillRect(ox + c * cs + 1, oy + r * cs + 1, cs - 2, cs - 2);
+        }
+      }
+      // O cursor: contorno branco sobre o ponto atual.
+      ctx2d.strokeStyle = '#fff';
+      ctx2d.lineWidth = 3;
+      ctx2d.strokeRect(ox + mg.cursor.c * cs + 1, oy + mg.cursor.r * cs + 1, cs - 2, cs - 2);
+      // O medidor de colapso: fundo escuro, vermelho pelo risco.
+      ctx2d.fillStyle = '#333';
+      ctx2d.fillRect(ox, oy - 24, pw, 10);
+      ctx2d.fillStyle = '#c62828';
+      ctx2d.fillRect(ox, oy - 24, (pw * Math.min(100, site.collapse)) / 100, 10);
+      // A legenda sob o painel: colapso e progresso da exposição.
+      let exposed = 0;
+      for (const key of site.treasure) {
+        const [c, r] = key.split(',').map(Number);
+        if (site.layers[r][c] === 0) exposed++;
+      }
+      ctx2d.fillStyle = '#eee';
+      ctx2d.font = '14px sans-serif';
+      ctx2d.fillText(
+        `Sítio de tesouro — colapso ${site.collapse}% · exposto ${exposed} de ${site.treasure.size}`,
+        ox,
+        oy + ph + 24
+      );
+    }
+  }
 }
 
 // ---- Scanner de passagens: bips nas BRECHAS, sem tagarelice ----
@@ -557,6 +886,23 @@ let beaconTimer = 0;
 // objetos vizinhos nunca biparem em sincronia.
 let objectBeaconClock = 0;
 const objectBeaconPhases = new Map();
+// Ambiente das zonas da Fatia 3: a área em chamas CREPITA (um
+// estalo a cada ~0,45s, nascendo no centro da zona) e a área tóxica
+// CHIA baixinho (a cada ~2,5s) — a zona se ouve enquanto dura, sem
+// anúncio repetido. Os temporizadores nascem "quase vencidos" para
+// o primeiro som sair logo que a zona aparece.
+let fireCrackleTimer = 0.3;
+let poisonHissTimer = 2.0;
+let lastHurtAt = 0; // freio do som de dano das zonas (handleEvents)
+function zoneCenter(zone) {
+  let x = 0;
+  let y = 0;
+  for (const c of zone.cells) {
+    x += (c.col + 0.5) * CELL;
+    y += (c.row + 0.5) * CELL;
+  }
+  return { x: x / zone.cells.length, y: y / zone.cells.length };
+}
 function frame(now) {
   // Agenda o próximo quadro ANTES de qualquer trabalho: se algo no corpo
   // abaixo lançar um erro, o laço sobrevive em vez de congelar em silêncio.
@@ -568,6 +914,38 @@ function frame(now) {
   accumulator += delta;
 
   const snapshot = input.snapshot();
+
+  // ---- Minigame aberto: o mundo pausa e o quadro é do sítio ----
+  // WASD/setas movem o cursor (uma casa por aperto — a borda é a
+  // MUDANÇA do vetor de movimento), Espaço cava o ponto do cursor,
+  // Esc abandona com o sítio intacto. O acumulador zera: o tempo do
+  // mundo não corre por baixo do minigame.
+  if (state.minigame) {
+    accumulator = 0;
+    const mvx = snapshot.moveX;
+    const mvy = snapshot.moveY;
+    if ((mvx !== 0 || mvy !== 0) && (mvx !== prevMgMove.x || mvy !== prevMgMove.y)) {
+      const dx = Math.abs(mvx) >= Math.abs(mvy) ? Math.sign(mvx) : 0;
+      const dy = dx === 0 ? Math.sign(mvy) : 0;
+      handleMinigameEvents(minigameMove(state, dx, dy));
+    }
+    prevMgMove = { x: mvx, y: mvy };
+    const mgDigPressed = snapshot.dig && !digWasHeld;
+    digWasHeld = snapshot.dig;
+    if (mgDigPressed) handleMinigameEvents(minigameDig(state));
+    const mgEscapePressed = snapshot.escape && !escapeWasHeld;
+    escapeWasHeld = snapshot.escape;
+    if (mgEscapePressed) handleMinigameEvents(minigameAbandon(state));
+    swingWasHeld = snapshot.swing;
+    interactWasHeld = snapshot.interact;
+    for (const t of ['salamander', 'bear', 'horse']) elixirWasHeld[t] = snapshot.elixirHeld[t];
+    checkStatusKey(snapshot);
+    audio.setListener(state.player);
+    updateEffects(delta);
+    render();
+    return;
+  }
+
   // As bordas (Espaço, Ctrl direito, Enter) valem para o PRIMEIRO
   // passo deste quadro; os demais passos do mesmo quadro recebem
   // false — um aperto nunca vira duas ações.
@@ -577,6 +955,15 @@ function frame(now) {
   swingWasHeld = snapshot.swing;
   let interactPressed = snapshot.interact && !interactWasHeld;
   interactWasHeld = snapshot.interact;
+  escapeWasHeld = snapshot.escape;
+  // Elixires: a borda de cada tecla 1/2/3 vira UM pedido de bebida
+  // para o primeiro passo do quadro (a simulação recusa sozinha os
+  // pedidos sem estoque ou com o efeito já ativo).
+  let elixirPressed = null;
+  for (const t of ['salamander', 'bear', 'horse']) {
+    if (snapshot.elixirHeld[t] && !elixirWasHeld[t] && !elixirPressed) elixirPressed = t;
+    elixirWasHeld[t] = snapshot.elixirHeld[t];
+  }
   while (accumulator >= SIM_DT) {
     const simInput = {
       moveX: snapshot.moveX,
@@ -584,10 +971,12 @@ function frame(now) {
       digPressed,
       swingPressed,
       interactPressed,
+      elixir: elixirPressed,
     };
     digPressed = false;
     swingPressed = false;
     interactPressed = false;
+    elixirPressed = null;
     handleEvents(update(state, simInput, SIM_DT));
     accumulator -= SIM_DT;
   }
@@ -601,7 +990,7 @@ function frame(now) {
   // porta), o jogo avisa uma vez por nível; depois disso, quem fala
   // é o farol e o toque na porta. Informação de interface, anúncio
   // comum como os outros.
-  if (level === 2 && !doorAnnounced && !state.complete) {
+  if (level >= 2 && !doorAnnounced && !state.complete) {
     const doorDist = Math.hypot(
       state.player.x - (state.exit.col + 0.5) * CELL,
       state.player.y - (state.exit.row + 0.5) * CELL
@@ -661,6 +1050,32 @@ function frame(now) {
     }
   }
 
+  // Ambiente das zonas ativas (fogo crepitando, veneno chiando):
+  // os sons nascem no centro da zona e o panner cobra a distância —
+  // dá para ouvir a área perigosa antes de entrar nela.
+  if (!state.complete) {
+    const fireZone = state.zones.find((z) => z.kind === 'fire');
+    if (fireZone) {
+      fireCrackleTimer += delta;
+      if (fireCrackleTimer >= 0.45) {
+        fireCrackleTimer = 0;
+        audio.fireCrackle(zoneCenter(fireZone));
+      }
+    } else {
+      fireCrackleTimer = 0.3;
+    }
+    const poisonZone = state.zones.find((z) => z.kind === 'poison');
+    if (poisonZone) {
+      poisonHissTimer += delta;
+      if (poisonHissTimer >= 2.5) {
+        poisonHissTimer = 0;
+        audio.poisonHiss(zoneCenter(poisonZone));
+      }
+    } else {
+      poisonHissTimer = 2.0;
+    }
+  }
+
   // Scanner de passagens: roda quando o jogador muda de célula e
   // agenda os bips se o leque de brechas se firmou (ver passageScan);
   // os bips agendados disparam nos seus horários, cada um nascendo
@@ -683,7 +1098,8 @@ requestAnimationFrame(frame);
 resetButton.addEventListener('click', async () => {
   await unlockOnce();
   loadLevel(level);
-  if (level === 2) announce('Mapa dois reiniciado.', true);
+  if (level === 3) announce('Mapa três reiniciado.', true);
+  else if (level === 2) announce('Mapa dois reiniciado.', true);
   else announce('Mina reiniciada. Cave até achar a saída.', true);
 });
 

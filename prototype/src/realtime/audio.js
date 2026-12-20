@@ -36,6 +36,17 @@ const FILES = {
   breakCrash: 'break-crash.wav', // a QUEBRA em si: madeira/pedra cedendo de vez (Genny: wood_crack grande)
   chestOpen: 'chest-open.wav', // o baú abrindo: trava, aldrava e toque de madeira (Genny: switch + knocker + knock)
   passageBeep: 'passage-beep.wav', // bip curto do scanner de passagens (Genny: blip 620 Hz)
+  // Fatia 3 — armadilhas (os WAVs legados do jogo antigo) e os sons
+  // novos do mapa de sistemas, gerados no Genny para esta fatia:
+  trapFire: 'trap-fire.wav', // a explosão da armadilha de fogo
+  trapPoison: 'trap-poison.wav', // o chiado da armadilha de veneno
+  trapIce: 'trap-ice.wav', // o estalo da armadilha de gelo
+  trapTremor: 'trap-tremor.wav', // o estrondo da armadilha de tremor
+  fireCrackle: 'fire-crackle.wav', // a área em chamas crepitando (Genny: fire)
+  elixirDrink: 'elixir-drink.wav', // o gole do elixir (Genny: gulp)
+  glint: 'glint.wav', // o brilho do tesouro exposto no minigame (Genny: coin curto)
+  treasureTick: 'treasure-tick.wav', // o tique metálico: tesouro sob a camada fina (Genny: steel_ball)
+  treasureCrack: 'treasure-crack.wav', // a peça trincando na pancada (Genny: wood_crack pequeno)
 };
 
 const PAN_MAX_DISTANCE = 48; // teto do PannerNode (o dobro da arena)
@@ -311,6 +322,51 @@ export function createAudio() {
     // cavado, sem porta: lá quem fecha o nível é o exitFound.)
     doorExit() {
       play('doorExit');
+    },
+    // ---- Fatia 3: armadilhas, elixires e minigame ----
+    // Cada armadilha tem o som dela (os legados do jogo antigo):
+    // disparou, o ouvido sabe QUAL foi antes de qualquer anúncio.
+    trapFire() {
+      play('trapFire');
+    },
+    trapPoison() {
+      play('trapPoison');
+    },
+    trapIce() {
+      play('trapIce');
+    },
+    trapTremor() {
+      play('trapTremor');
+    },
+    // A área em chamas crepita enquanto queima: quem agenda a
+    // repetição é o controlador; aqui o som nasce uma vez, na
+    // posição da zona, e o panner cobra a distância.
+    fireCrackle(position) {
+      play('fireCrackle', { gain: 0.55, position });
+    },
+    // O chiado do veneno, baixinho e na posição da zona: a área
+    // tóxica se ouve de perto, sem precisar de anúncio repetido.
+    poisonHiss(position) {
+      play('trapPoison', { gain: 0.18, position });
+    },
+    // O gole: beber o elixir tem som próprio, curto e molhado.
+    elixirDrink() {
+      play('elixirDrink');
+    },
+    // O brilho do tesouro se expondo no minigame: moeda curta de
+    // interface, com o pan marcando a COLUNA do ponto exposto —
+    // esquerda e direita do sítio se ouvem.
+    glint(pan) {
+      playUi('glint', { pan });
+    },
+    // O tique metálico do minigame: tem TESOURO bem embaixo desta
+    // camada fina — cavar aqui de novo é pancada na peça.
+    treasureTick() {
+      play('treasureTick');
+    },
+    // A trinca: a pancada acertou a peça e ela perdeu valor.
+    treasureCrack() {
+      play('treasureCrack');
     },
     // Bip do scanner de passagens: um blip curto que nasce a 3
     // unidades do jogador, na direção varrida (quem calcula o ponto
