@@ -620,6 +620,33 @@ o que o playtest cobrou foi SOM em três frentes:
   tom abaixo. Camada, tique metálico e trinca já existiam e
   seguem como estavam.
 
+## Diálogos — o modelo dos anos 90 (decidido em 19/12/2026, implementado em 20/12/2026)
+
+A fala de personagem e a instrução de comando NÃO são texto
+jogado na tela: elas viajam por uma CAIXA DE DIÁLOGO, como nos
+jogos dos anos 90.
+
+- O MUNDO PARA para ler: com o diálogo aberto, a simulação não
+  anda (zonas, ondas e temporizadores congelam junto); só o
+  desenho continua. O Enter AVANÇA linha a linha e, na última,
+  fecha a caixa e o mundo retoma. Com o diálogo aberto, o Enter é
+  do diálogo — nunca interage com o mundo — e as demais teclas de
+  ação e movimento são ignoradas.
+- A linha atual aparece na caixa (plaquinha com o nome de quem
+  fala, quando há) e também no aria-live ("Nome: fala"; linha de
+  sistema vai sem nome).
+- Personagem fala do MUNDO e do ofício (a regra do Armando segue
+  de pé); instrução de comando é LINHA DE SISTEMA na mesma caixa,
+  UMA vez por tópico por sessão de jogo — depois, vale o anúncio
+  comum de proximidade/estado de sempre.
+- Diálogo NUNCA abre durante o minigame de desenterrar: o que
+  disparar com o sítio aberto entra na fila e abre quando o
+  minigame fechar.
+- A TELA MOSTRA O JOGO: a página do jogo ficou só com título
+  mínimo, canvas, caixa de diálogo e os nós de aria (ocultos). A
+  ajuda completa virou documento de referência
+  (`docs/ajuda-prototipo.md`), fora da tela.
+
 ## Pendentes (só implementação — o design fechou)
 
 - A CAMADA VISUAL é parte do jogo, não enfeite: os círculos da arena
