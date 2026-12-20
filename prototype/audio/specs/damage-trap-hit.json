@@ -1,0 +1,1 @@
+{"layers":[{"gain":0.8,"kind":"solenoid","params":{"bounce":0.3,"metal":0.8,"seed":4,"size":0.65,"thump":0.4},"type":"sfx"},{"at":0.02,"gain":0.75,"kind":"hit","params":{"crunch":0.55,"dur":0.16,"tone":340},"type":"sfx"}],"max_loudness":-8,"normalize":-4,"out":"damage-trap-hit.wav","sr":44100}

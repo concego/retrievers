@@ -1,0 +1,1 @@
+{"fx":[{"cutoff":420,"type":"lowpass"}],"layers":[{"gain":0.9,"kind":"thunder","params":{"dur":0.5},"type":"sfx"},{"gain":0.8,"kind":"hit","params":{"crunch":0.25,"dur":0.32,"tone":58},"type":"sfx"}],"max_loudness":-8,"normalize":-4,"out":"tremor-damage.wav","sr":44100}

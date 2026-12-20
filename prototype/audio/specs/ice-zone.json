@@ -1,0 +1,1 @@
+{"fx":[{"mix":0.25,"size":0.6,"type":"reverb"}],"layers":[{"gain":0.32,"kind":"wind_howl","params":{"dur":3.2,"gust":0.3,"seed":5},"type":"sfx"},{"gain":0.22,"inst":"celesta","steps":"E6:1.1 -:0.7 B6:1.4","type":"seq"},{"gain":0.16,"inst":"celesta","steps":"-:2.2 G6:1.0","type":"seq"}],"loop":0.6,"max_loudness":-9,"normalize":-7,"out":"ice-zone.wav","sr":44100}

@@ -1,0 +1,1 @@
+{"fx":[{"mix":0.2,"size":0.45,"type":"reverb"}],"layers":[{"gain":0.55,"kind":"powerdown","params":{"freq":"A6","rate":0.035,"steps":4},"type":"sfx"},{"at":0.0,"gain":0.18,"kind":"glass_break","type":"sfx"},{"gain":0.25,"inst":"celesta","steps":"E7:0.5","type":"seq"}],"max_loudness":-8,"normalize":-4,"out":"ice-freeze.wav","sr":44100}

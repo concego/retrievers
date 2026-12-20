@@ -1,0 +1,1 @@
+{"layers":[{"gain":1.0,"kind":"fire","params":{"crackle":1.0,"dur":0.38,"seed":11},"type":"sfx"},{"gain":0.35,"kind":"whoosh","params":{"direction":"down","dur":0.22,"high":2600,"low":500},"type":"sfx"}],"max_loudness":-8,"normalize":-4,"out":"fire-damage.wav","sr":44100}
