@@ -71,10 +71,19 @@ async function unlockOnce() {
   if (audioUnlocked) return;
   audioUnlocked = true;
   await audio.unlock();
+  // A música da fase (porte do jogo antigo): o tema em loop nasce
+  // com o desbloqueio, havendo fase ativa — e é UMA presença só:
+  // transições de fase não reiniciam, diálogos e minigame não
+  // param (ver startMusic em audio.js). A arena não pede: lá não
+  // há fase da mina.
+  audio.startMusic();
   announce('Mina de treinamento. Cave até achar a saída.', true);
 }
 window.addEventListener('keydown', unlockOnce);
 window.addEventListener('pointerdown', unlockOnce);
+// Sair do contexto da mina (fechar/esconder a página) é a única
+// parada da música no fluxo do protótipo.
+window.addEventListener('pagehide', () => audio.stopMusic());
 
 // ---- Anunciador (aria-live), com freio para não virar metralhadora ----
 let lastAnnounceAt = 0;
@@ -1684,6 +1693,12 @@ resetButton.addEventListener('click', async () => {
 export const testHooks = {
   loadLevel,
   getState: () => state,
+  // Volumes (porte do jogo antigo): a suíte confere os padrões, a
+  // aplicação nos ganhos e a persistência pela MESMA API que a
+  // futura tela de opções vai usar.
+  getPrefs: () => audio.getPrefs(),
+  setMusicVolume: (value) => audio.setMusicVolume(value),
+  setSfxVolume: (value) => audio.setSfxVolume(value),
   getPassageTriggerCount: () => passageTriggerCount,
   getLastAlignment: () => lastAlignment,
   // Diálogos: a suíte confere a cena aberta (quem fala, a linha, o
