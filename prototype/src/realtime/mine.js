@@ -17,6 +17,7 @@ import {
   cellToWorld,
   CELL,
   PLAYER_RADIUS,
+  SLIME_RADIUS,
   BREAKABLE_HP,
   CONTAINER_HP,
   OBJECT_REACH,
@@ -248,6 +249,30 @@ const ARMANDO_MAP3_CLOSING_LINES = [
   },
 ];
 
+// Falas do Armando no EXAME (mapa 4) — PLACEHOLDERS MÍNIMOS, de
+// propósito: a abertura avisa do guardião (só mundo, como sempre)
+// e o fechamento encerra a prova. A voz definitiva do Armando é
+// uma fatia própria, do designer — aqui ninguém inventa
+// personalidade por ele; estas linhas só seguram o lugar da cena.
+// E são as ÚNICAS falas do mapa: exame não tem diálogo de
+// instrução nem pausa para ensinar (ver loadLevel).
+const ARMANDO_EXAM_OPENING_LINES = [
+  {
+    speaker: 'Armando',
+    text: 'O exame, Buscador. Tudo junto, sem aula: o que você aprendeu é o que você tem.',
+  },
+  {
+    speaker: 'Armando',
+    text: 'No fundo, guardando o tesouro, está o que o Felix invocou sem saber bem o quê. Vá com fibra.',
+  },
+];
+const ARMANDO_EXAM_CLOSING_LINES = [
+  {
+    speaker: 'Armando',
+    text: 'Passou no exame, Buscador. Depois a gente conversa sobre o que vem a seguir.',
+  },
+];
+
 // Nomes falados dos elixires (anúncios da camada de interface).
 const ELIXIR_NAMES = {
   salamander: 'elixir da salamandra',
@@ -349,6 +374,18 @@ function loadLevel(next) {
   fireCrackleTimer = 0.3;
   poisonHissTimer = 2.0;
   lastHurtAt = 0;
+  enemyInVision = false;
+  enemyInRange = false;
+  enemyInDanger = false;
+  // O EXAME não ensina: nenhuma lição de sistema nasce no mapa 4
+  // (nem a da porta, nem a da armadilha, nem a do sítio) — entrar
+  // nele aposenta os três tópicos da sessão. As falas do Armando
+  // de abertura e fechamento são as únicas caixas do mapa.
+  if (next === 4) {
+    doorInstructionDone = true;
+    trapInstructionDone = true;
+    siteInstructionDone = true;
+  }
 }
 
 function handleEvents(events) {
@@ -417,15 +454,28 @@ function handleEvents(events) {
         // A tampa salta por um instante antes de assentar aberta.
         chestPops[`${ev.cell.col},${ev.cell.row}`] = CHEST_POP_TIME;
         audio.chestOpened(cellToWorld(ev.cell.col, ev.cell.row));
-        announce(`Você abriu o baú e achou ${ev.coins} moedas.`, true);
+        if (ev.key) {
+          // O baú do exame guarda A CHAVE: o anúncio é a chave no
+          // bolso — é ela que destranca a porta de saída.
+          announce('Você abriu o baú e pegou a chave.', true);
+        } else {
+          announce(`Você abriu o baú e achou ${ev.coins} moedas.`, true);
+        }
         break;
       case 'level-complete':
-        if (ev.level === 3) {
-          // Fim do mapa 3: a porta se abre (o som dela) e o Armando
-          // fecha o curso em DIÁLOGO — provocando o exame, que é
-          // outra fatia.
+        if (ev.level === 4) {
+          // Fim do EXAME: a porta destrancada se abre (o som dela)
+          // e o Armando encerra a prova em diálogo — placeholder
+          // mínimo, como a abertura (a voz dele é fatia própria).
           audio.doorExit();
-          startDialogue(ARMANDO_MAP3_CLOSING_LINES);
+          startDialogue(ARMANDO_EXAM_CLOSING_LINES);
+        } else if (ev.level === 3) {
+          // Fim do mapa 3: a porta se abre (o som dela) e a cena
+          // emenda — a despedida do mapa 3 e a abertura do EXAME
+          // são um diálogo só, como nas transições anteriores.
+          audio.doorExit();
+          loadLevel(4);
+          startDialogue([...ARMANDO_MAP3_CLOSING_LINES, ...ARMANDO_EXAM_OPENING_LINES]);
         } else if (ev.level === 2) {
           // A saída do mapa 2 é uma PORTA: concluir é abri-la —
           // trava, giro e peso, no lugar do bip duplo. (A saída do
@@ -659,6 +709,54 @@ function handleEvents(events) {
         }
         break;
       }
+      // ---- O exame: combate, a chave e a porta trancada ----
+      case 'enemy-step':
+        // O passo do guardião nasce onde ele está: o pulo se ouve
+        // se aproximando (ouvinte relativo ao mapa, como tudo).
+        audio.enemyStep({ x: ev.x, y: ev.y });
+        break;
+      case 'hit-enemy':
+        // A picareta acertou o guardião: o som do acerto nasce
+        // nele. (O clarão do golpe marca a célula dele, como marca
+        // a dos objetos.)
+        audio.enemyHit({ x: ev.x, y: ev.y });
+        flashes.push({
+          col: Math.floor(ev.x / CELL),
+          row: Math.floor(ev.y / CELL),
+          ttl: FLASH_TIME,
+        });
+        break;
+      case 'enemy-died':
+        audio.enemyDied({ x: ev.x, y: ev.y });
+        announce('O guardião caiu!', true);
+        break;
+      case 'player-hurt':
+        // O contato do slime: som de dano e a vida nova no anúncio
+        // — no exame, saber quanto de vida sobrou É a informação.
+        audio.hurt();
+        announce(`Você sofreu ${ev.damage} de dano. Vida: ${ev.playerHp}.`);
+        break;
+      case 'player-died': {
+        // Caiu no exame: REPROVOU — o mapa recomeça do zero (vida,
+        // energia, slime, baú e porta como nasceram). O resto do
+        // lote de eventos era do mapa morto: descarta e sai.
+        audio.hurt();
+        loadLevel(4);
+        announce('Você caiu. O exame recomeça.', true);
+        return;
+      }
+      case 'door-locked':
+        // A trava da porta trancada: o baque de metal da fechadura
+        // (o WAV de toque de metal, na posição da porta) e o
+        // anúncio curto — sem chave, o Enter não abre nada.
+        audio.doorLocked(cellToWorld(ev.cell.col, ev.cell.row));
+        announce('Trancada. Precisa de uma chave.', true);
+        break;
+      case 'door-unlocked':
+        // Destrancou: o anúncio curto — o SOM da porta abrindo e o
+        // fechamento do exame vêm no 'level-complete' logo atrás.
+        announce('Você destrancou a porta.', true);
+        break;
     }
   }
 }
@@ -762,7 +860,11 @@ function checkStatusKey(snapshot) {
     const { player } = state;
     let text = `Vida ${Math.round(player.hp)}. Energia ${Math.round(player.energy)}.`;
     if (player.exhausted) text += ' Você está exausto.';
-    if (level === 3) {
+    if (level === 4) {
+      // O bolso do exame, numa linha: a chave está ou não está.
+      text += ` Chave: ${state.hasKey ? 'sim' : 'não'}.`;
+    }
+    if (level >= 3) {
       text += ` Elixires: salamandra ${state.elixirs.salamander}, urso ${state.elixirs.bear}, cavalo ${state.elixirs.horse}.`;
       for (const t of ['salamander', 'bear', 'horse']) {
         if (state.effects[t] > state.time) {
@@ -851,11 +953,14 @@ function render() {
         ctx2d.strokeStyle = '#c49a6c';
         ctx2d.lineWidth = 2;
         ctx2d.strokeRect(px + 1, py + 1, size - 2, size - 2);
-      } else if (cell.type === 'exit' && level === 2) {
-        // A PORTA do mapa 2: moldura escura em volta do painel de
-        // madeira e a maçaneta dourada — porta se reconhece como
-        // porta, não como bloco colorido. (O farol sonoro da saída
-        // não muda: o bip é o som, a porta é a ficção.)
+      } else if (cell.type === 'exit' && level >= 2) {
+        // A PORTA dos mapas 2 em diante: moldura escura em volta do
+        // painel de madeira e a maçaneta dourada — porta se
+        // reconhece como porta, não como bloco colorido. (O farol
+        // sonoro da saída não muda: o bip é o som, a porta é a
+        // ficção.) A porta do EXAME nasce TRANCADA: o cadeado é um
+        // quadrado dourado no centro do painel — destrancou, ele
+        // some junto com a trava.
         ctx2d.strokeStyle = '#4a2c10';
         ctx2d.lineWidth = 3;
         ctx2d.strokeRect(px + 3, py + 3, size - 6, size - 6);
@@ -866,6 +971,14 @@ function render() {
         ctx2d.beginPath();
         ctx2d.arc(px + size * 0.74, py + size * 0.52, Math.max(2, size * 0.07), 0, Math.PI * 2);
         ctx2d.fill();
+        if (state.exit.locked) {
+          ctx2d.fillStyle = '#ffd54f';
+          const lockSize = size * 0.3;
+          ctx2d.fillRect(px + (size - lockSize) / 2, py + (size - lockSize) / 2, lockSize, lockSize);
+          ctx2d.strokeStyle = '#7a5a06';
+          ctx2d.lineWidth = 2;
+          ctx2d.strokeRect(px + (size - lockSize) / 2, py + (size - lockSize) / 2, lockSize, lockSize);
+        }
       } else if (cell.type === 'crate') {
         ctx2d.strokeStyle = '#6e4a1f';
         ctx2d.lineWidth = 3;
@@ -932,6 +1045,21 @@ function render() {
     ctx2d.fillRect(d.x * SCALE - d.size / 2, d.y * SCALE - d.size / 2, d.size, d.size);
   }
   ctx2d.globalAlpha = 1;
+
+  // O guardião (só o exame tem um): um blob verde GRANDE — o
+  // corpo dele no raio dele, com o contorno mais escuro. Arte
+  // placeholder declarada, como todo o visual desta fase: o que
+  // importa é o tamanho se ler de relance — ele é maior que o
+  // Buscador, e o desenho diz isso.
+  if (state.enemy && state.enemy.alive) {
+    ctx2d.fillStyle = '#4caf50';
+    ctx2d.beginPath();
+    ctx2d.arc(state.enemy.x * SCALE, state.enemy.y * SCALE, SLIME_RADIUS * SCALE, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.strokeStyle = '#2e7d32';
+    ctx2d.lineWidth = 2;
+    ctx2d.stroke();
+  }
 
   // Jogador + direção do olhar
   ctx2d.fillStyle = '#2196f3';
@@ -1120,6 +1248,69 @@ const objectBeaconPhases = new Map();
 let fireCrackleTimer = 0.3;
 let poisonHissTimer = 2.0;
 let lastHurtAt = 0; // freio do som de dano das zonas (handleEvents)
+
+// ---- A presença do guardião (porte da arena, na língua da mina) ----
+// A arena validou três avisos de TRANSIÇÃO sobre o inimigo, e o
+// exame os herda: (1) a APRESENTAÇÃO — o slime entra no alcance da
+// vista, o jogo o anuncia UMA vez por entrada, com a direção pelos
+// OITO VENTOS DO MAPA (nada é relativo ao olhar: a direção é o
+// delta no mapa, como os anúncios do tremor); (2) o cue de ALCANCE
+// (rangeCue, a runa aguda): o guardião entrou no alcance do golpe
+// — na mina o golpe é por proximidade (alvo automático), então a
+// condição é a distância de golpe valer, sem arco de olhar; (3) o
+// cue de PERIGO (dangerCue, grave e lento): ele entrou no raio de
+// contato (mais a margem) — vai encostar. Um cue por significado,
+// como na arena; os três só disparam na borda de entrada e
+// rearmam na saída. As bandeiras zeram a cada loadLevel.
+const ENEMY_SIGHT_RANGE = 9; // o alcance da vista da arena (SLIME_SIGHT_RANGE na sim)
+const DANGER_MARGIN = 0.5; // além do raio de contato: o "ele vai te pegar" da arena
+let enemyInVision = false;
+let enemyInRange = false;
+let enemyInDanger = false;
+const ENEMY_DIRECTION_PHRASES = [
+  'a leste', 'a sudeste', 'ao sul', 'a sudoeste',
+  'a oeste', 'a noroeste', 'ao norte', 'a nordeste',
+];
+function enemyDirectionPhrase(dx, dy) {
+  const idx = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+  return ENEMY_DIRECTION_PHRASES[idx];
+}
+function checkEnemyPresence() {
+  const enemy = state.enemy;
+  if (!enemy || !enemy.alive || state.dead || state.complete) return;
+  const { player } = state;
+  const d = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+  if (d <= ENEMY_SIGHT_RANGE) {
+    if (!enemyInVision) {
+      enemyInVision = true;
+      announce(
+        `Um slime grande ${enemyDirectionPhrase(enemy.x - player.x, enemy.y - player.y)}.`,
+        true
+      );
+    }
+  } else {
+    enemyInVision = false;
+  }
+  // Alcance do golpe: a distância em que o swing o acertaria
+  // (OBJECT_REACH até a borda do corpo dele) — bate agora que pega.
+  if (d - SLIME_RADIUS <= OBJECT_REACH) {
+    if (!enemyInRange) {
+      enemyInRange = true;
+      audio.rangeCue(enemy);
+    }
+  } else {
+    enemyInRange = false;
+  }
+  // Perigo: o raio de contato dele, mais a margem — vai encostar.
+  if (d <= PLAYER_RADIUS + SLIME_RADIUS + DANGER_MARGIN) {
+    if (!enemyInDanger) {
+      enemyInDanger = true;
+      audio.dangerCue(enemy);
+    }
+  } else {
+    enemyInDanger = false;
+  }
+}
 function zoneCenter(zone) {
   let x = 0;
   let y = 0;
@@ -1258,6 +1449,10 @@ function frame(now) {
 
   audio.setListener(state.player);
 
+  // A presença do guardião (só o exame tem um): apresentação,
+  // alcance e perigo, nas transições — ver checkEnemyPresence.
+  checkEnemyPresence();
+
   // Aviso da PORTA (mapas 2 e 3): a porta é sólida e não se abre
   // pisando — quem abre é o Enter, ao lado dela. TODA vez que o
   // jogador entra no alcance do Enter (OBJECT_REACH do centro da
@@ -1280,6 +1475,15 @@ function frame(now) {
         startDialogue([
           { speaker: null, text: 'É uma porta. Encoste e aperte Enter para abrir.' },
         ]);
+      } else if (level === 4 && state.exit.locked) {
+        // A porta do exame está TRANCADA: o anúncio de chegada diz
+        // o estado dela — destrancada (com a chave usada), é o
+        // anúncio comum de abrir, como nas outras portas.
+        announce(
+          state.hasKey
+            ? 'Você chegou à porta de saída. A chave está no seu bolso.'
+            : 'Você chegou à porta de saída. Está trancada.'
+        );
       } else {
         announce('Você chegou à porta de saída. Aperte Enter para abrir.');
       }
@@ -1415,7 +1619,8 @@ requestAnimationFrame(frame);
 resetButton.addEventListener('click', async () => {
   await unlockOnce();
   loadLevel(level);
-  if (level === 3) announce('Mapa três reiniciado.', true);
+  if (level === 4) announce('Exame reiniciado.', true);
+  else if (level === 3) announce('Mapa três reiniciado.', true);
   else if (level === 2) announce('Mapa dois reiniciado.', true);
   else announce('Mina reiniciada. Cave até achar a saída.', true);
 });
