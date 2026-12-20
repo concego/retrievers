@@ -1,0 +1,1 @@
+{"fx":[{"cutoff":1600,"type":"lowpass"}],"layers":[{"gain":0.45,"kind":"hit","params":{},"type":"sfx"}],"max_loudness":-8,"normalize":-4,"out":"rock-cue.wav","sr":44100,"tail":0.03}

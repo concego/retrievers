@@ -1,0 +1,1 @@
+{"layers":[{"at":0,"gain":0.8,"kind":"wood_crack","params":{"seed":91,"size":1.0},"type":"sfx"},{"at":0.05,"fx":[{"cutoff":500,"type":"lowpass"}],"gain":0.7,"kind":"hit","params":{},"type":"sfx"}],"max_loudness":-8,"normalize":-3,"out":"collapse.wav","sr":44100,"tail":0.08}

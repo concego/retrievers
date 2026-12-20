@@ -543,6 +543,12 @@ tapa-buraco. Disparam ao fim da escavação da célula que as esconde:
   gastar. H anuncia contadores e o efeito ativo com os segundos
   restantes. Salamandra anula o fogo (explosão e zona), urso
   destrava o gelo e anula a drenagem, cavalo anula o veneno.
+- AS TECLAS FIXAS 1/2/3 SÃO PLACEHOLDER DO TUTORIAL (registro do
+  Anderson no playtest da Fatia 3): isso NÃO representa o jogo
+  final. No jogo final, os elixires moram no INVENTÁRIO, e é o
+  JOGADOR quem atribui os próprios atalhos para eles — como os
+  atuais 1, 2 e 3, se ele quiser. A fatia do inventário substitui
+  a ligação fixa pelas atribuições do jogador.
 
 ### O minigame de desenterrar (Conceito 2, implementado)
 
@@ -577,6 +583,35 @@ das moedas congeláveis) → bolso do veneno (a mancha na rota da
 porta) → o sítio garantido tier 1 → a porta de saída (regras do
 mapa 2). Vida e energia restauram ao entrar, como entre os mapas
 1 e 2.
+
+### Correção pós-playtest da Fatia 3 (19/12/2026) — a camada de som
+
+O minigame foi aprovado como está ("funcionou bem, tá divertido");
+o que o playtest cobrou foi SOM em três frentes:
+
+- A ROCHA AGORA SE ANUNCIA: ela entrou no sistema de campo de
+  visão dos interativos — toque próprio de pedra (rock-cue, receita
+  Genny nova) ao entrar em vista, com o anúncio "Rocha escavável."
+  uma vez por aproximação (sair de vista rearma), bip repetido
+  espacializado enquanto estiver em vista, e toque cheio ao
+  encostar — distinto da batida surda da parede comum. Antes, só o
+  chão escavável tinha qualquer indicação sonora.
+- O DESFECHO DA ESCAVAÇÃO É UM SOM POR RESULTADO: o anúncio
+  "Buraco aberto." foi REMOVIDO. Quem conta o desfecho é o som —
+  moedas (dig-coins), item/elixir (dig-item), tesouro extraído
+  (dig-treasure), e o VAZIO tem som próprio (dig-empty): achou,
+  a voz anuncia o que foi; não achou, o som diz e a voz cala (a
+  regra validada segue de pé — o silêncio agora é de voz, não de
+  som). Os três arquivos de achado são os legados do jogo antigo.
+  Armadilha soa só com o som dela; saída, com o exit-found.
+- O MINIGAME GANHOU A CAMADA DE SOM QUE FALTAVA: tique suave a
+  cada passo do cursor; baque oco ao cavar um ponto já aberto (sem
+  custo e sem mexer no medidor — antes a cavada inútil ainda
+  somava colapso); extração com o som de tesouro; DESMORONAMENTO
+  com estrondo próprio (collapse, receita Genny nova); entrada com
+  o brilho + tique de confirmação; abandono (Esc) com o tique um
+  tom abaixo. Camada, tique metálico e trinca já existiam e
+  seguem como estavam.
 
 ## Pendentes (só implementação — o design fechou)
 
