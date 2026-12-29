@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- Buscadora RAPOSA — vista de PERFIL (leste) do conjunto de vistas.
+       O focinho creme aponta pra DIREITA com o nariz na ponta; UMA
+       orelha pontuda no topo; a cauda em pluma varre ATRÁS
+       (esquerda) com a ponta creme. Picareta à frente. O oeste é o espelho
+       exato deste desenho (ver gerar-sprites.py). -->
+  <defs>
+    <radialGradient id="gSombra" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.30"/>
+      <stop offset="0.7" stop-color="#000000" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gPelo" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#eda05e"/><stop offset="0.55" stop-color="#d86d35"/><stop offset="1" stop-color="#b8551f"/>
+    </linearGradient>
+    <linearGradient id="gRoupa" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#4cc3ab"/><stop offset="0.55" stop-color="#39b9a0"/><stop offset="1" stop-color="#24755f"/>
+    </linearGradient>
+    <linearGradient id="gMochila" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#2c8271"/><stop offset="1" stop-color="#1b5747"/>
+    </linearGradient>
+    <linearGradient id="gMetal" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f2f6fa"/><stop offset="0.55" stop-color="#c3cedb"/><stop offset="1" stop-color="#8d99a9"/>
+    </linearGradient>
+    <linearGradient id="gMadeira" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#a06a3c"/><stop offset="1" stop-color="#5f3d22"/>
+    </linearGradient>
+    <linearGradient id="gBota" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#6b4a30"/><stop offset="1" stop-color="#33241a"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="122" cy="128" r="78" fill="url(#gSombra)"/>
+
+  <!-- CAUDA varrendo atrás (esquerda), da cintura pro chão, com a
+       ponta CREME na extremidade -->
+  <path d="M102,140 C74,140 50,156 42,182 C54,176 64,176 76,182 C64,190 56,202 58,218 C78,210 96,188 102,164 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M42,182 C54,176 64,176 76,182 C68,187 61,194 58,204 C51,197 45,190 42,182 Z" fill="#ffd8a5"/>
+
+  <!-- Mochila atrás (esquerda) -->
+  <rect x="78" y="84" width="38" height="15" rx="7" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <rect x="72" y="92" width="46" height="86" rx="13" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M72,122 L118,122" stroke="#123c31" stroke-width="3" fill="none" opacity="0.6"/>
+
+  <!-- Pernas e botas de perfil -->
+  <path d="M104,176 L120,176 L120,200 L104,200 Z" fill="#33323b"/>
+  <path d="M124,176 L142,176 L142,200 L124,200 Z" fill="#3c3a44"/>
+  <ellipse cx="116" cy="204" rx="14" ry="7.5" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+  <ellipse cx="138" cy="204" rx="14" ry="7.5" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Braço de trás -->
+  <path d="M102,112 C94,124 90,138 90,152 L104,156 C106,142 108,128 110,118 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <circle cx="96" cy="158" r="8.5" fill="url(#gPelo)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Torso de perfil -->
+  <path d="M102,104 C102,99 110,96 120,95 L138,95 C148,96 153,101 154,110 L156,176 C156,186 150,190 142,190 L106,190 C99,190 96,186 96,176 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M138,95 C148,96 153,101 154,110 L156,176 C156,186 150,190 142,190 L136,190 C140,158 140,126 138,95 Z" fill="#000000" opacity="0.15"/>
+  <path d="M104,100 L116,98 L146,168 L134,170 Z" fill="url(#gMochila)" opacity="0.9"/>
+  <!-- Gola e fivela no acento amarelo, na frente -->
+  <path d="M138,97 L152,106 L150,117 L137,108 Z" fill="#ffca4f"/>
+  <path d="M97,164 L155,164 L155,178 L97,178 Z" fill="#4a3220"/>
+  <rect x="141" y="163" width="15" height="16" rx="2" fill="#ffca4f" stroke="#2b2630" stroke-width="2"/>
+
+  <!-- Braço da frente -->
+  <path d="M144,110 C156,120 164,132 168,146 L154,152 C149,139 144,128 138,120 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- Picareta à frente -->
+  <path d="M168,148 L202,190" stroke="#4c3a2b" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M168,148 L202,190" stroke="url(#gMadeira)" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M184,176 Q206,182 220,198 Q206,194 184,176 Z" fill="url(#gMetal)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="202" cy="190" r="5" fill="#5a6472" stroke="#2b2630" stroke-width="2"/>
+  <circle cx="168" cy="152" r="9" fill="url(#gPelo)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Cabeça de PERFIL: uma orelha pontuda, focinho pra direita -->
+  <path d="M112,46 C104,30 101,14 103,2 C115,10 125,21 131,33 C124,37 117,41 112,46 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M112,36 C108,27 106,19 107,12 C113,17 119,23 123,29 C119,32 115,34 112,36 Z" fill="#ffd8a5"/>
+  <ellipse cx="128" cy="68" rx="35" ry="36" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <!-- Focinho creme projetado pra frente, com o nariz na ponta -->
+  <path d="M146,64 C162,61 176,69 178,80 C176,92 164,99 149,96 C145,86 144,74 146,64 Z" fill="#ffd8a5"/>
+  <ellipse cx="173" cy="74" rx="6.5" ry="5.5" fill="#402a24"/>
+  <path d="M160,92 C164,94 169,94 172,92" stroke="#8a5a34" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <!-- Um olho e a sobrancelha -->
+  <path d="M134,58 C137,56 142,56 145,57" stroke="#71351f" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <ellipse cx="141" cy="68" rx="3.2" ry="4.6" fill="#211c2a"/>
+</svg>

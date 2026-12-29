@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- Buscador ANÃO — vista de PERFIL (leste) do conjunto de vistas.
+       Nariz redondo projetado pra DIREITA e a BARBA grande pendurada
+       sob o queixo, sobre a frente do peito; o peitoral claro aparece
+       na borda da frente do torso. Picareta à frente. O oeste é o espelho
+       exato deste desenho (ver gerar-sprites.py). -->
+  <defs>
+    <radialGradient id="gSombra" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.30"/>
+      <stop offset="0.7" stop-color="#000000" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gPele" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#eac2a2"/><stop offset="0.55" stop-color="#bd8060"/><stop offset="1" stop-color="#9c6647"/>
+    </linearGradient>
+    <linearGradient id="gBarba" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#7d4a2f"/><stop offset="1" stop-color="#5d3125"/>
+    </linearGradient>
+    <linearGradient id="gRoupa" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#68798c"/><stop offset="0.55" stop-color="#526477"/><stop offset="1" stop-color="#37434f"/>
+    </linearGradient>
+    <linearGradient id="gMochila" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#46586a"/><stop offset="1" stop-color="#2c3844"/>
+    </linearGradient>
+    <linearGradient id="gPlaca" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#dbe3e6"/><stop offset="1" stop-color="#c7d0d3"/>
+    </linearGradient>
+    <linearGradient id="gMetal" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f2f6fa"/><stop offset="0.55" stop-color="#c3cedb"/><stop offset="1" stop-color="#8d99a9"/>
+    </linearGradient>
+    <linearGradient id="gMadeira" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#a06a3c"/><stop offset="1" stop-color="#5f3d22"/>
+    </linearGradient>
+    <linearGradient id="gBota" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#6b4a30"/><stop offset="1" stop-color="#33241a"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="122" cy="128" r="80" fill="url(#gSombra)"/>
+
+  <!-- Mochila larga atrás (esquerda) -->
+  <rect x="72" y="82" width="42" height="16" rx="8" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <rect x="64" y="90" width="52" height="88" rx="14" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M64,120 L116,120" stroke="#1a232c" stroke-width="3" fill="none" opacity="0.6"/>
+
+  <!-- Pernas curtas, plantadas; botas grandes -->
+  <path d="M100,176 L118,176 L118,200 L100,200 Z" fill="#2e3138"/>
+  <path d="M124,176 L144,176 L144,200 L124,200 Z" fill="#33363e"/>
+  <ellipse cx="112" cy="204" rx="15" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+  <ellipse cx="140" cy="204" rx="15" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Braço de trás, curto e grosso -->
+  <path d="M100,110 C91,122 87,136 87,150 L102,155 C104,140 106,126 109,116 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <circle cx="94" cy="157" r="9.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Torso de perfil, parrudo -->
+  <path d="M100,102 C100,97 109,94 120,93 L140,93 C151,94 157,100 158,110 L161,176 C161,187 154,191 145,191 L106,191 C98,191 95,187 95,176 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M140,93 C151,94 157,100 158,110 L161,176 C161,187 154,191 145,191 L139,191 C143,158 143,124 140,93 Z" fill="#000000" opacity="0.15"/>
+  <!-- Peitoral claro na borda da FRENTE do torso, com rebites -->
+  <path d="M136,114 L157,112 L159,160 C150,165 141,165 134,161 Z" fill="url(#gPlaca)" stroke="#43505a" stroke-width="3"/>
+  <circle cx="148" cy="122" r="2.6" fill="#43505a"/>
+  <circle cx="149" cy="150" r="2.6" fill="#43505a"/>
+  <!-- Cinturão largo com a fivela dourada na FRENTE -->
+  <path d="M96,162 L160,162 L160,180 L96,180 Z" fill="#4a3220"/>
+  <rect x="144" y="161" width="17" height="18" rx="2" fill="#d89b52" stroke="#2b2630" stroke-width="2"/>
+
+  <!-- Braço da frente, curto e grosso -->
+  <path d="M146,108 C158,117 166,129 170,143 L155,150 C150,137 145,125 139,117 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- Picareta à frente, maior como ele -->
+  <path d="M170,146 L206,190" stroke="#4c3a2b" stroke-width="12" stroke-linecap="round" fill="none"/>
+  <path d="M170,146 L206,190" stroke="url(#gMadeira)" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <path d="M186,174 Q209,180 224,198 Q209,193 186,174 Z" fill="url(#gMetal)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="206" cy="190" r="5.5" fill="#5a6472" stroke="#2b2630" stroke-width="2"/>
+  <circle cx="170" cy="150" r="10" fill="url(#gPele)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Cabeça de PERFIL: massa de cabelo atrás, rosto na frente -->
+  <ellipse cx="124" cy="68" rx="38" ry="38" fill="url(#gBarba)" stroke="#2b2630" stroke-width="3"/>
+  <ellipse cx="140" cy="70" rx="21" ry="27" fill="url(#gPele)"/>
+  <!-- Orelha espiando no meio da massa -->
+  <circle cx="106" cy="74" r="6.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2"/>
+  <!-- Sobrancelha grossa e um olho -->
+  <path d="M140,58 C144,55 150,55 154,57" stroke="#5d3125" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+  <ellipse cx="148" cy="68" rx="3.2" ry="4.6" fill="#211c2a"/>
+  <!-- Nariz redondo saliente na frente -->
+  <ellipse cx="163" cy="80" rx="8" ry="7" fill="#9c6647" stroke="#2b2630" stroke-width="2"/>
+  <!-- A BARBA: massa grande sob o queixo, pendurada sobre a frente
+       do peito, com a boquinha no alto dela -->
+  <path d="M126,82 C138,76 154,78 163,88 C169,102 164,122 150,131 C136,139 121,131 118,113 C116,99 118,87 126,82 Z" fill="url(#gBarba)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M146,94 C149,96 153,96 156,94" stroke="#7a4630" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+</svg>
