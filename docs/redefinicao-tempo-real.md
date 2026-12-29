@@ -1229,7 +1229,7 @@ Anderson ("Identificar não faz isso, mas a placa de runas faz").
   - Identificar exatamente qual é a armadilha segue sendo upgrade
     futuro da placa (ver a regra acima).
 
-## Sprites dos avatares — a Forge como fábrica de imagem (implementado em 29/12/2026)
+## Sprites dos avatares — a Forge como fábrica de imagem (implementado em 29/12/2026; conjunto de vistas na revisão de 29/12/2026)
 
 O Buscador saiu do círculo: os quatro avatares ganharam sprite de
 verdade, desenhado como ativo do jogo e produzido pela Retro Forge
@@ -1240,21 +1240,18 @@ como ferramenta, que nem o Genny pro som).
   **CONCEITOS** dos personagens — identidade, paleta, os traços que
   definem cada um. Os **MOLDES** de lá (os desenhos e caminhos do
   `character-art.js`, o formato de retrato de frente) NÃO são
-  reusados: cada sprite é um desenho NOVO, em vista de cima, na
-  linguagem vetorial modular da Forge.
-- A BASE COMUM (a profissão): picareta na mão direita inclinada pra
-  frente — ela e o rosto são o indicador da frente —, mochila do
-  traje nas costas (o topo e as alças aparecem), cinto e botas
-  escuras.
-- OS QUATRO:
+  reusados: cada sprite é um desenho NOVO, na linguagem vetorial
+  modular da Forge.
+- A BASE COMUM (a profissão): picareta na mão, mochila do traje,
+  cinto e botas escuras — em todas as vistas.
+- OS QUATRO, DE FRENTE:
   - HUMANO — pele morena, cabelo curto castanho-escuro sobre o topo
     da cabeça, traje verde-azulado (#247e91), laranja (#f2a849) na
     gola e na fivela.
   - RAPOSA — pelo laranja (#d86d35), duas orelhas pontudas com o
     interior creme (#ffd8a5), focinho curto creme apontando pra
-    frente (o indicador de direção mais forte dos quatro), cauda
-    atrás com a ponta creme, roupa verde-água (#39b9a0), acento
-    amarelo (#ffca4f).
+    frente, cauda atrás com a ponta creme, roupa verde-água
+    (#39b9a0), acento amarelo (#ffca4f).
   - ANÃO — silhueta de ombros MAIS LARGA que os outros, cabelo e
     BARBA castanho-avermelhados (#5d3125) emoldurando o rosto, traje
     ardósia (#526477) com PEITORAL claro, cinturão largo de fivela
@@ -1263,36 +1260,88 @@ como ferramenta, que nem o Genny pro som).
     topo, bico laranja curto na frente, corpo mais esguio, ASAS
     DOBRADAS nas laterais em amarelo escuro (#9b7027), roupa verde
     (#488e83), acento laranja (#f08b45).
-- DIREÇÕES: cada receita base olha para o SUL; as 8 direções são
-  rotações VETORIAIS de 45° em 45° da base (nunca rotação do raster),
-  rasterizadas a 256×256. A frente do desenho segue o `facing` da
-  simulação (a última direção de movimento) — é a decisão de
-  20/12/2026: o DESENHO pode indicar direção e ajuda quem enxerga;
-  a lei do "nada relativo ao olhar" é do som e da informação.
+- AS OUTRAS VISTAS (desenhos novos, um par por avatar):
+  - COSTAS — a parte de trás da cabeça, SEM rosto (cabelo, pelo ou
+    penas cobrindo tudo), a MOCHILA inteira (rolo no topo, corpo,
+    costura, bolso, alças sobre os ombros) e a picareta na mão
+    direita — que, de costas, aparece do lado DIREITO de quem vê.
+    Por avatar: o humano é cabelo castanho-escuro e traje
+    verde-azulado por trás; a RAPOSA ganha a CAUDA em pluma
+    protagonista, inflando pra fora do lado esquerdo do corpo com a
+    ponta creme embaixo, e as orelhas vistas de trás; o ANÃO é o
+    mais largo também aqui (mochila larga, massa de cabelo; a barba
+    NÃO aparece — só as pontinhas nas laterais da cabeça); o
+    CANÁRIO traz a crista por trás, as ASAS DOBRADAS protagonistas
+    sobre as costas (a mochila estreita entre elas) e um lequezinho
+    de penas da cauda entre as pernas.
+  - PERFIL (o leste) — o rosto de lado apontando pra DIREITA, a
+    mochila atrás, a picareta à frente na mão da frente, as botas
+    com a ponta pra frente. Por avatar: o humano tem o nariz na
+    frente, um olho e o cabelo cobrindo topo e nuca; a RAPOSA tem o
+    focinho creme projetado com o nariz na ponta, UMA orelha
+    pontuda e a cauda varrendo atrás com a ponta creme; o ANÃO tem
+    o nariz redondo saliente e a BARBA grande pendurada sob o
+    queixo sobre a frente do peito, com o peitoral claro na borda
+    da frente do torso; o CANÁRIO tem o BICO laranja apontando pra
+    frente, a crista no topo, a ASA dobrada cobrindo a lateral do
+    torso e o leque de penas da cauda atrás, embaixo.
+- DIREÇÕES — O CONJUNTO DE VISTAS (decisão do Anderson,
+  29/12/2026): o primeiro modelo rodava a vista de frente em 45°
+  em 45° pra fabricar as 8 direções. Mostrado o resultado — o
+  personagem ficava DEITADO nas direções laterais e DE CABEÇA PRA
+  BAIXO pra cima —, o designer aposentou a rotação e escolheu o
+  conjunto de vistas clássico: TRÊS desenhos por avatar (frente,
+  costas, perfil) cobrindo as 8 direções do `facing`. O mapa é:
+  sul/sudeste/sudoeste → FRENTE; norte/nordeste/noroeste → COSTAS;
+  leste → PERFIL; oeste → o ESPELHO EXATO do perfil. Quem resolve
+  direção → vista é o `sprites.js` (`facingDirName` dá a direção
+  de 8 ventos; `spritePath` devolve o arquivo da vista). A frente
+  do desenho segue o `facing` da simulação (a última direção de
+  movimento) — é a decisão de 20/12/2026: o DESENHO pode indicar
+  direção e ajuda quem enxerga; a lei do "nada relativo ao olhar"
+  é do som e da informação.
+  - O ESPELHO DO OESTE: ele é EXATO, pixel a pixel, por
+    construção — o gerador rasteriza o perfil e espelha o PNG do
+    leste na horizontal (operação sem perda: os pixels só trocam
+    de ordem). Espelhar o VETOR antes de rasterizar foi tentado e
+    MEDIDO: o librsvg não entrega o vetor espelhado como espelho
+    exato do raster (~3–4% dos pixels diferem — a geometria
+    confere, a caixa de contorno espelha perfeita; a diferença é
+    franja de antialiasing e um punhado de pixels de gradiente).
+    O oeste não tem receita própria: o desenho continua nascendo
+    só da receita do perfil.
 - TAMANHO: o sprite é desenhado centrado na posição do jogador com
   1,4u de largura; o corpo de colisão continua 0,7u — o desenho é
-  maior que o corpo, pra ler como personagem no mapa inteiro
-  (era 1,0u na entrega da fatia; ampliado pra 1,4u por decisão do
-  Anderson após o print do playtest — ver devlog de 29/12/2026).
-- ONDE MORA: receitas em `prototype/art/<avatar>.svg` (+ o gerador
+  maior que o corpo, pra ler como personagem no mapa inteiro (era
+  1,0u na entrega da fatia; a ampliação pra 1,4u foi decidida pelo
+  Anderson a partir da leitura que o assistente fez do print do
+  playtest — ver a correção de registro abaixo).
+- CORREÇÃO DE REGISTRO (permanente): um print que o Anderson manda
+  é material pro JULGAMENTO VISUAL DO ASSISTENTE — nunca aprovação
+  visual dele: ele não enxerga a tela, e fingir o contrário seria
+  mentira. A validação do Anderson cobre JOGABILIDADE, SOM e o
+  FLUXO NO LEITOR DE TELA; o visual fino dos sprites NÃO está
+  validado por ele — é responsabilidade do assistente ao desenhar
+  e, no futuro, de quem enxerga jogando. Nenhum documento deste
+  projeto registra sprite como "validado pelo Anderson".
+- ONDE MORA: receitas em `prototype/art/<avatar>-front.svg`,
+  `<avatar>-back.svg` e `<avatar>-profile.svg` (+ o gerador
   `prototype/art/gerar-sprites.py` e o `README.md` da pasta); PNGs
-  em `prototype/public/sprites/<avatar>-<direcao>.png` (32 arquivos;
-  direções `n, ne, e, se, s, sw, w, nw`); a ponte é
-  `prototype/src/realtime/sprites.js` (`facingDirName` traduz o
-  vetor pro nome da direção; `spritePath`, o caminho do arquivo).
+  em `prototype/public/sprites/<avatar>-<vista>.png` (16 arquivos;
+  vistas `n, e, s, w`); a ponte é
+  `prototype/src/realtime/sprites.js`.
 - A RASTERIZAÇÃO é a rota da Forge: `retroforge.imagens.png_bytes`
   (resvg se houver, senão librsvg — nesta máquina, librsvg), a mesma
   função que o `gerar-sprites-palco` usa. O comando da Forge em si
   só opera dentro dos projetos dela; aqui ela entra como biblioteca
   e os ativos moram no repo do Retrievers.
-- LIGADO NO JOGO: só o conjunto do **humano** (`mine.js` pré-carrega
-  as 8 direções no boot, no espírito do preload dos sons; enquanto
-  uma imagem não chega, o círculo com a linha do olhar segura o
-  lugar). Na entrega desta fatia, raposa, anão e canário ficaram
-  entregues como arquivos; a fatia seguinte (criação de
-  personagem, seção abaixo) os ligou: a confirmação da criação
-  troca o conjunto desenhado pelo do avatar escolhido. Nenhuma
-  mudança de jogabilidade ou de som nesta fatia.
+- LIGADO NO JOGO: o boot pré-carrega o conjunto do **humano** como
+  padrão/retaguarda (`mine.js`, no espírito do preload dos sons;
+  enquanto uma imagem não chega, o círculo com a linha do olhar
+  segura o lugar) e a criação de personagem (seção seguinte) troca
+  o conjunto pelo do avatar escolhido. A tela de criação mostra a
+  vista de FRENTE de cada avatar. Nenhuma mudança de jogabilidade
+  ou de som nesta fatia.
 
 ## Criação de personagem — o Novo jogo ganha a ficha (implementado em 29/12/2026)
 
