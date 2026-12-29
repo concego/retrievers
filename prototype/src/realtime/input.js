@@ -34,10 +34,36 @@ const INTERACT_KEY = 'Enter';
 const ELIXIR_KEYS = { Digit1: 'salamander', Digit2: 'bear', Digit3: 'horse' };
 const ESCAPE_KEY = 'Escape';
 
-export function createInput(target = window) {
+// Controles que são donos das próprias teclas: campo de texto,
+// área de texto, lista de seleção — e qualquer região editável.
+// Tecla nascida num deles é DELE, nunca do jogo.
+const FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+function isFormTarget(event) {
+  const t = event.target;
+  if (!t) return false;
+  if (t.isContentEditable) return true;
+  return typeof t.tagName === 'string' && FORM_TAGS.has(t.tagName.toUpperCase());
+}
+
+export function createInput(target = window, options = {}) {
   const held = new Set();
+  // Portão opcional de "o jogo está no comando do teclado agora":
+  // quem cria a entrada diz quando ela vale (na mina, só na tela
+  // de jogo). Sem portão, a entrada vale sempre (a arena).
+  const isEnabled = options.isEnabled || null;
 
   function onKeyDown(event) {
+    // Num controle de formulário, o jogo NÃO cancela, NÃO trava e
+    // NÃO lê a tecla: o preventDefault daqui comia o espaço e as
+    // letras WASD/H digitados no campo do nome da criação, matava
+    // a revisão do texto pelas setas (o caret é ação padrão do
+    // keydown) e as setas dos sliders de volume das opções — bug
+    // do playtest de 29/12/2026, relatado pelo Anderson no NVDA.
+    if (isFormTarget(event)) return;
+    // Fora da tela de jogo, o teclado é dos menus: mesma regra,
+    // nenhuma captura (inclusive Enter/Espaço, que ativam os
+    // botões focados pela semântica nativa deles).
+    if (isEnabled && !isEnabled()) return;
     if (MOVE_KEYS[event.code] || event.code === SWING_KEY || event.code === DIG_KEY || event.code === STATUS_KEY || event.code === INTERACT_KEY || ELIXIR_KEYS[event.code] || event.code === ESCAPE_KEY) {
       // Evita rolar a página com setas/espaço enquanto joga.
       event.preventDefault();
@@ -46,6 +72,10 @@ export function createInput(target = window) {
   }
 
   function onKeyUp(event) {
+    // Soltar SEMPRE apaga do conjunto — mesmo com o portão fechado
+    // ou o foco num formulário: é o que impede tecla fantasma presa
+    // quando a tela ou o foco muda no meio de um aperto. Apagar
+    // não trava ação nenhuma; só destrava.
     held.delete(event.code);
   }
 
