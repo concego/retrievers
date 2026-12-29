@@ -120,8 +120,9 @@ const audio = createAudio();
 // sons — enquanto a imagem de uma direção não chega, o desenho cai
 // no círculo de sempre. A CRIAÇÃO DE PERSONAGEM troca o conjunto:
 // confirmar a criação chama loadPlayerSprites com o avatar da
-// ficha, e o desenho passa a usar as 8 direções DELE (o círculo
-// cobre qualquer direção que ainda esteja a caminho).
+// ficha, e o desenho passa a usar o conjunto de vistas DELE (o
+// sprites.js resolve cada direção pra vista — frente, costas ou
+// perfil; o círculo cobre qualquer uma que ainda esteja a caminho).
 const playerSprites = {};
 function loadPlayerSprites(avatar) {
   for (const dir of SPRITE_DIRS) {
@@ -1501,12 +1502,12 @@ function render() {
   }
 
   // Jogador: o sprite do Buscador (o avatar da criação) na direção
-  // do olhar — um dos 8 PNGs de public/sprites/, centrado na
-  // posição e desenhado com 1,4u de largura (o corpo de colisão
-  // tem 0,7u: o desenho é maior que o corpo, pra ler como
-  // personagem no mapa inteiro). Se a imagem
-  // da direção ainda não carregou, o círculo com a linha do olhar
-  // (o desenho de antes da fatia) segura o lugar.
+  // do olhar — a VISTA da direção (frente, costas ou perfil, pelo
+  // sprites.js) de public/sprites/, centrada na posição e desenhada
+  // com 1,4u de largura (o corpo de colisão tem 0,7u: o desenho é
+  // maior que o corpo, pra ler como personagem no mapa inteiro).
+  // Se a imagem da direção ainda não carregou, o círculo com a
+  // linha do olhar (o desenho de antes da fatia) segura o lugar.
   const spriteImg = playerSprites[facingDirName(player.facing)];
   if (spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0) {
     const spriteSize = 1.4 * SCALE;

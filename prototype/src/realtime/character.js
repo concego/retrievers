@@ -6,8 +6,9 @@
 // persistir é a fatia do save/load (o Carregar segue desligado até
 // lá) — nada aqui toca em armazenamento.
 // Os nomes e as descrições dos avatares são os textos aprovados pelo
-// designer para a tela de criação: descrevem os SPRITES NOVOS (vista
-// de cima, desenhados pela Forge), não os retratos do jogo antigo. E
+// designer para a tela de criação: descrevem os SPRITES NOVOS (o
+// conjunto de vistas desenhado pela Forge), não os retratos do jogo
+// antigo. E
 // o gênero mora SÓ na ficha: os sprites têm UMA versão por avatar —
 // nenhuma descrição promete versão por gênero.
 
