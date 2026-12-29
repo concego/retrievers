@@ -1288,6 +1288,62 @@ como ferramenta, que nem o Genny pro som).
 - LIGADO NO JOGO: só o conjunto do **humano** (`mine.js` pré-carrega
   as 8 direções no boot, no espírito do preload dos sons; enquanto
   uma imagem não chega, o círculo com a linha do olhar segura o
-  lugar). Raposa, anão e canário estão entregues como arquivos e
-  entram quando a criação de personagem os oferecer. Nenhuma
+  lugar). Na entrega desta fatia, raposa, anão e canário ficaram
+  entregues como arquivos; a fatia seguinte (criação de
+  personagem, seção abaixo) os ligou: a confirmação da criação
+  troca o conjunto desenhado pelo do avatar escolhido. Nenhuma
   mudança de jogabilidade ou de som nesta fatia.
+
+## Criação de personagem — o Novo jogo ganha a ficha (implementado em 29/12/2026)
+
+O Novo jogo não cai mais direto no mapa 1: passa pela criação,
+porte da tela do jogo antigo, nos mesmos campos e padrões.
+
+- O FLUXO: título → Novo jogo → CRIAÇÃO → mapa 1. A entrada única
+  do jogo segue sendo o `startNewGame()`; quem o chama agora é a
+  criação CONFIRMADA (a música troca pro tema das fases e o mapa 1
+  carrega como sempre). O "Carregar" segue DESLIGADO.
+- OS CAMPOS (fieis ao jogo antigo): NOME em campo de texto,
+  OBRIGATÓRIO — vazio ou só espaços NÃO avança: a tela mostra
+  "Digite um nome para continuar." no alerta dela (a validação é
+  do jogo, sem o balão do navegador) e o foco volta ao campo.
+  GÊNERO em rádios nativos (Feminino/Masculino, padrão feminino).
+  AVATAR em 4 botões de verdade com `aria-pressed` (padrão
+  raposa): cada um mostra o sprite NOVO do avatar na direção sul,
+  o nome e a descrição; o nome acessível carrega nome + descrição
+  (e "Selecionado" no marcado), e a descrição do escolhido também
+  aparece no parágrafo `aria-live` da tela — é o "selecione um
+  avatar para ler a descrição completa" do texto de ajuda. Abrir
+  a criação REINICIA o formulário nos padrões (como no antigo), o
+  foco de abertura pousa no campo do nome, e o Voltar retorna ao
+  título sem gravar nada nem começar nada.
+- OS TEXTOS dos avatares são os aprovados pelo designer e
+  descrevem os SPRITES NOVOS (a regra conceitos-não-moldes vale
+  também pro texto): Raposa aventureira — "Raposa de orelhas
+  pontudas e cauda de ponta clara, de roupa verde-água e picareta
+  a postos."; Humano confiante — "Pessoa de traje verde-azulado e
+  detalhe laranja, cabelo curto e picareta na mão."; Anão
+  destemido — "Anão largo de barba castanho-avermelhada, peitoral
+  claro e cinturão de fivela dourada."; Canário explorador —
+  "Canário de penas amarelas vivas, crista, bico laranja e asas
+  dobradas nas laterais."
+- A FICHA: `{ name, gender, avatar }` mora em
+  `prototype/src/realtime/character.js` (os textos e os padrões
+  moram lá também) e vive SÓ NA SESSÃO — persistir é a fatia do
+  save/load. Confirmar a criação chama `loadPlayerSprites` com o
+  avatar da ficha e o desenho passa a usar o conjunto DELE; o
+  boot segue pré-carregando o humano como padrão/retaguarda, e o
+  círculo de sempre cobre qualquer direção ainda não carregada.
+- O GÊNERO MORA SÓ NA FICHA: os sprites têm UMA versão por
+  avatar. O jogo antigo prometia "uma versão para o gênero
+  escolhido" no texto da tela; aqui a promessa seria mentira —
+  nenhum texto da criação fala em versão por gênero. Variante
+  por gênero, se vier, é fatia própria da Forge.
+- A DECISÃO DO H (Anderson, nesta fatia): a ficha NÃO entra no
+  status (H). Nas palavras dele: "quanto mais verbosidade, menos
+  as chances da informação ser usada à tempo". O H segue
+  exatamente como era — vida, energia e o que cada nível já
+  tinha; nada de linha de personagem.
+- OS TRAÇOS DE ASSINATURA de cada avatar (a audição da raposa, a
+  escavação do anão etc.) seguem FORA desta fatia: são mecânicas
+  com sistemas próprios, cada uma com o seu momento de desenho.
