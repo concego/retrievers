@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- Buscadora RAPOSA — vista de FRENTE (sul) do conjunto de vistas.
+       Desenho novo na linguagem vetorial modular da Retro Forge; do jogo
+       antigo vêm só os CONCEITOS (identidade e paleta), nunca os moldes. -->
+  <defs>
+    <radialGradient id="gSombra" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.30"/>
+      <stop offset="0.7" stop-color="#000000" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gPelo" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#eda05e"/><stop offset="0.55" stop-color="#d86d35"/><stop offset="1" stop-color="#b8551f"/>
+    </linearGradient>
+    <linearGradient id="gRoupa" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#4cc3ab"/><stop offset="0.55" stop-color="#39b9a0"/><stop offset="1" stop-color="#24755f"/>
+    </linearGradient>
+    <linearGradient id="gMochila" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#2c8271"/><stop offset="1" stop-color="#1b5747"/>
+    </linearGradient>
+    <linearGradient id="gMetal" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f2f6fa"/><stop offset="0.55" stop-color="#c3cedb"/><stop offset="1" stop-color="#8d99a9"/>
+    </linearGradient>
+    <linearGradient id="gMadeira" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#a06a3c"/><stop offset="1" stop-color="#5f3d22"/>
+    </linearGradient>
+    <linearGradient id="gBota" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#6b4a30"/><stop offset="1" stop-color="#33241a"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="120" cy="126" r="80" fill="url(#gSombra)"/>
+
+  <!-- Cauda atrás (lado norte): a pluma laranja com a ponta creme espia
+       por trás da cabeça/ombros. -->
+  <path d="M148,58 C176,50 194,32 196,8 C182,22 166,28 148,30 C156,38 158,48 148,58 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M196,8 C186,19 174,25 160,28 C172,32 188,24 196,8 Z" fill="#ffd8a5"/>
+
+  <!-- Mochila do traje (nas costas) -->
+  <rect x="90" y="82" width="60" height="16" rx="8" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <rect x="72" y="90" width="96" height="54" rx="15" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M72,114 L168,114" stroke="#123c31" stroke-width="3" fill="none" opacity="0.6"/>
+
+  <!-- Pernas e botas -->
+  <path d="M96,180 L114,180 L114,204 L96,204 Z" fill="#3c3a44"/>
+  <path d="M126,180 L144,180 L144,204 L126,204 Z" fill="#3c3a44"/>
+  <ellipse cx="105" cy="207" rx="13" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+  <ellipse cx="135" cy="207" rx="13" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Torso do traje -->
+  <path d="M76,118 C76,108 86,102 98,100 L142,100 C154,102 164,108 164,118 L168,176 C168,187 160,192 150,192 L90,192 C80,192 72,187 72,176 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M142,100 C154,102 164,108 164,118 L168,176 C168,187 160,192 150,192 L138,192 C144,162 144,130 142,100 Z" fill="#000000" opacity="0.16"/>
+  <path d="M98,100 C86,102 76,108 76,118 L72,176 C72,187 80,192 90,192 L100,192 C96,162 96,130 98,100 Z" fill="#ffffff" opacity="0.14"/>
+  <path d="M94,102 L104,102 L100,146 L90,146 Z" fill="url(#gMochila)"/>
+  <path d="M136,102 L146,102 L150,146 L140,146 Z" fill="url(#gMochila)"/>
+  <!-- Gola e fivela no acento amarelo -->
+  <path d="M102,102 L120,116 L138,102 L138,113 L120,127 L102,113 Z" fill="#ffca4f"/>
+  <path d="M73,166 L167,166 L167,180 L73,180 Z" fill="#4a3220"/>
+  <rect x="110" y="165" width="20" height="16" rx="2" fill="#ffca4f" stroke="#2b2630" stroke-width="2"/>
+
+  <!-- Braços -->
+  <path d="M78,114 C64,124 56,140 54,158 L70,164 C74,148 78,134 84,124 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M162,114 C176,124 184,140 186,158 L170,164 C166,148 162,134 156,124 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- Picareta na mão direita (esquerda de quem vê) -->
+  <path d="M56,158 L30,196" stroke="#4c3a2b" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M56,158 L30,196" stroke="url(#gMadeira)" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M10,182 Q33,191 50,210 Q33,199 10,182 Z" fill="url(#gMetal)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="30" cy="196" r="5" fill="#5a6472" stroke="#2b2630" stroke-width="2"/>
+  <!-- Patas (a direita segura o cabo) -->
+  <circle cx="60" cy="164" r="9.5" fill="url(#gPelo)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="180" cy="164" r="9.5" fill="url(#gPelo)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Cabeça: orelhas pontudas atrás, focinho creme na frente -->
+  <path d="M88,52 C82,36 78,20 76,6 C88,12 100,20 110,30 C102,36 94,44 88,52 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M89,42 C86,32 84,24 83,17 C90,21 97,26 102,31 C97,35 93,38 89,42 Z" fill="#ffd8a5"/>
+  <path d="M152,52 C158,36 162,20 164,6 C152,12 140,20 130,30 C138,36 146,44 152,52 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M151,42 C154,32 156,24 157,17 C150,21 143,26 138,31 C143,35 147,38 151,42 Z" fill="#ffd8a5"/>
+  <ellipse cx="120" cy="80" rx="39" ry="40" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <!-- Rosto -->
+  <path d="M99,68 C102,66 107,66 110,67" stroke="#71351f" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <path d="M130,67 C133,66 138,66 141,68" stroke="#71351f" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <ellipse cx="105" cy="78" rx="3.4" ry="4.8" fill="#211c2a"/>
+  <ellipse cx="135" cy="78" rx="3.4" ry="4.8" fill="#211c2a"/>
+  <!-- Focinho curto creme apontando pra frente, com o nariz na ponta -->
+  <ellipse cx="120" cy="102" rx="17" ry="12" fill="#ffd8a5"/>
+  <ellipse cx="120" cy="95" rx="6" ry="4.5" fill="#402a24"/>
+  <path d="M120,99 L120,104 M120,104 C116,107 112,107 109,105 M120,104 C124,107 128,107 131,105" stroke="#8a5a34" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg>

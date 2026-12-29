@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- Buscador HUMANO — vista de FRENTE (sul) do conjunto de vistas.
+       Desenho novo na linguagem vetorial modular da Retro Forge; do jogo
+       antigo vêm só os CONCEITOS (identidade e paleta), nunca os moldes. -->
+  <defs>
+    <radialGradient id="gSombra" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.30"/>
+      <stop offset="0.7" stop-color="#000000" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gPele" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#f0c7a4"/><stop offset="0.55" stop-color="#cf956c"/><stop offset="1" stop-color="#b57f56"/>
+    </linearGradient>
+    <linearGradient id="gCabelo" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#5a4034"/><stop offset="1" stop-color="#46342d"/>
+    </linearGradient>
+    <linearGradient id="gRoupa" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#2f8aa3"/><stop offset="0.55" stop-color="#247e91"/><stop offset="1" stop-color="#175263"/>
+    </linearGradient>
+    <linearGradient id="gMochila" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#22606f"/><stop offset="1" stop-color="#14424e"/>
+    </linearGradient>
+    <linearGradient id="gMetal" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f2f6fa"/><stop offset="0.55" stop-color="#c3cedb"/><stop offset="1" stop-color="#8d99a9"/>
+    </linearGradient>
+    <linearGradient id="gMadeira" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#a06a3c"/><stop offset="1" stop-color="#5f3d22"/>
+    </linearGradient>
+    <linearGradient id="gBota" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#6b4a30"/><stop offset="1" stop-color="#33241a"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="120" cy="126" r="80" fill="url(#gSombra)"/>
+
+  <!-- Mochila do traje (nas costas): o topo e as laterais espiam atrás
+       dos ombros; as alças descem pelo peito. -->
+  <rect x="90" y="82" width="60" height="16" rx="8" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <rect x="72" y="90" width="96" height="54" rx="15" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M72,114 L168,114" stroke="#0e2c34" stroke-width="3" fill="none" opacity="0.6"/>
+
+  <!-- Pernas e botas -->
+  <path d="M96,180 L114,180 L114,204 L96,204 Z" fill="#3c3a44"/>
+  <path d="M126,180 L144,180 L144,204 L126,204 Z" fill="#3c3a44"/>
+  <ellipse cx="105" cy="207" rx="13" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+  <ellipse cx="135" cy="207" rx="13" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Torso do traje -->
+  <path d="M76,118 C76,108 86,102 98,100 L142,100 C154,102 164,108 164,118 L168,176 C168,187 160,192 150,192 L90,192 C80,192 72,187 72,176 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M142,100 C154,102 164,108 164,118 L168,176 C168,187 160,192 150,192 L138,192 C144,162 144,130 142,100 Z" fill="#000000" opacity="0.16"/>
+  <path d="M98,100 C86,102 76,108 76,118 L72,176 C72,187 80,192 90,192 L100,192 C96,162 96,130 98,100 Z" fill="#ffffff" opacity="0.14"/>
+  <!-- Alças da mochila sobre os ombros -->
+  <path d="M94,102 L104,102 L100,146 L90,146 Z" fill="url(#gMochila)"/>
+  <path d="M136,102 L146,102 L150,146 L140,146 Z" fill="url(#gMochila)"/>
+  <!-- Gola no acento laranja -->
+  <path d="M102,102 L120,116 L138,102 L138,113 L120,127 L102,113 Z" fill="#f2a849"/>
+  <!-- Cinto com fivela no acento -->
+  <path d="M73,166 L167,166 L167,180 L73,180 Z" fill="#4a3220"/>
+  <rect x="110" y="165" width="20" height="16" rx="2" fill="#f2a849" stroke="#2b2630" stroke-width="2"/>
+
+  <!-- Braços -->
+  <path d="M78,114 C64,124 56,140 54,158 L70,164 C74,148 78,134 84,124 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M162,114 C176,124 184,140 186,158 L170,164 C166,148 162,134 156,124 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- Picareta na mão direita (esquerda de quem vê): cabo de madeira em
+       diagonal pra frente, cabeça de aço em crescente na ponta. -->
+  <path d="M56,158 L30,196" stroke="#4c3a2b" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M56,158 L30,196" stroke="url(#gMadeira)" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M10,182 Q33,191 50,210 Q33,199 10,182 Z" fill="url(#gMetal)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="30" cy="196" r="5" fill="#5a6472" stroke="#2b2630" stroke-width="2"/>
+  <!-- Mãos (a direita segura o cabo) -->
+  <circle cx="60" cy="164" r="9.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="180" cy="164" r="9.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Pescoço e cabeça -->
+  <rect x="109" y="94" width="22" height="18" fill="#b57f56"/>
+  <circle cx="81" cy="82" r="6.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2"/>
+  <circle cx="159" cy="82" r="6.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2"/>
+  <ellipse cx="120" cy="76" rx="38" ry="40" fill="url(#gPele)" stroke="#2b2630" stroke-width="3"/>
+  <!-- Cabelo curto: a touca castanho-escura sobre o topo da cabeça -->
+  <path d="M82,74 C80,44 98,34 120,34 C142,34 160,44 158,74 C150,57 138,49 120,49 C102,49 90,57 82,74 Z" fill="url(#gCabelo)"/>
+  <path d="M84,72 C84,80 85,86 86,92 L94,92 C92,84 91,78 91,70 Z" fill="url(#gCabelo)"/>
+  <path d="M156,72 C156,80 155,86 154,92 L146,92 C148,84 149,78 149,70 Z" fill="url(#gCabelo)"/>
+  <!-- Rosto -->
+  <path d="M100,70 C103,68 108,68 111,69" stroke="#46342d" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <path d="M129,69 C132,68 137,68 140,70" stroke="#46342d" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <ellipse cx="106" cy="80" rx="3.4" ry="4.8" fill="#211c2a"/>
+  <ellipse cx="134" cy="80" rx="3.4" ry="4.8" fill="#211c2a"/>
+  <path d="M120,82 L117,92 C118,94 121,95 123,93" stroke="#b57f56" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  <path d="M111,102 C115,105 125,105 129,102" stroke="#9a5f43" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+</svg>
