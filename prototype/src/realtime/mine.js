@@ -4,9 +4,10 @@
 // (mine-sim.js). Nível 1 do tutorial: escavar até achar a saída.
 // Concluir o nível 1 carrega o nível 2 (quebrar e abrir, com o
 // Armando ensinando), no mesmo motor e na mesma janela.
-// O jogo ABRE na tela inicial (menu/opções/créditos/saída como
-// telas irmãs, no fluxo de uma página do jogo antigo); a mina só
-// entra pela entrada única startNewGame() — ver a seção das telas.
+// O jogo ABRE na tela inicial (menu/criação/opções/créditos/saída
+// como telas irmãs, no fluxo de uma página do jogo antigo); a mina
+// só entra pela entrada única startNewGame(), que a criação de
+// personagem confirmada chama — ver a seção das telas.
 
 import {
   createMineState,
@@ -28,6 +29,13 @@ import {
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { SPRITE_DIRS, facingDirName, spritePath } from './sprites.js';
+import {
+  AVATARS,
+  DEFAULT_AVATAR,
+  DEFAULT_GENDER,
+  avatarInfo,
+  createCharacter,
+} from './character.js';
 
 const SIM_DT = 1 / 60; // passo fixo da simulação (segundos)
 const MAX_FRAME = 0.1; // trava picos de tempo entre quadros
@@ -52,6 +60,7 @@ const dialogueText = document.getElementById('dialogue-text');
 // de telas, pela semântica dele — nada de widget caseiro.
 const screenEls = {
   title: document.getElementById('screen-title'),
+  creation: document.getElementById('screen-creation'),
   options: document.getElementById('screen-options'),
   credits: document.getElementById('screen-credits'),
   exit: document.getElementById('screen-exit'),
@@ -68,6 +77,17 @@ const musicVolumeInput = document.getElementById('options-music-volume');
 const sfxVolumeInput = document.getElementById('options-sfx-volume');
 const soundCuesInput = document.getElementById('options-sound-cues');
 const screenReaderInput = document.getElementById('options-screen-reader');
+// Os controles da CRIAÇÃO (fatia da criação de personagem): o
+// formulário inteiro é de elementos nativos — campo de texto,
+// rádios de gênero e os botões de avatar que o controlador monta.
+const creationForm = document.getElementById('creation-form');
+const creationNameInput = document.getElementById('creation-name');
+const creationNameError = document.getElementById('creation-name-error');
+const creationGenderFemale = document.getElementById('creation-gender-female');
+const creationGenderMale = document.getElementById('creation-gender-male');
+const creationAvatarsEl = document.getElementById('creation-avatars');
+const creationAvatarDesc = document.getElementById('creation-avatar-description');
+const creationBackButton = document.getElementById('creation-back');
 
 // A escala mundo -> pixels sai das dimensões do NÍVEL atual (o
 // mapa 3 é maior que os mapas 1 e 2): quem desenha calcula a sua a
@@ -92,15 +112,19 @@ const audio = createAudio();
 // Os sprites do Buscador (fatia dos avatares): o conjunto do HUMANO
 // é pré-carregado já na abertura, no mesmo espírito do preload dos
 // sons — enquanto a imagem de uma direção não chega, o desenho cai
-// no círculo de sempre. Os outros três conjuntos (raposa, anão,
-// canário) já existem como arquivos em public/sprites/ e entram
-// quando a criação de personagem os oferecer.
+// no círculo de sempre. A CRIAÇÃO DE PERSONAGEM troca o conjunto:
+// confirmar a criação chama loadPlayerSprites com o avatar da
+// ficha, e o desenho passa a usar as 8 direções DELE (o círculo
+// cobre qualquer direção que ainda esteja a caminho).
 const playerSprites = {};
-for (const dir of SPRITE_DIRS) {
-  const img = new Image();
-  img.src = spritePath('human', dir);
-  playerSprites[dir] = img;
+function loadPlayerSprites(avatar) {
+  for (const dir of SPRITE_DIRS) {
+    const img = new Image();
+    img.src = spritePath(avatar, dir);
+    playerSprites[dir] = img;
+  }
 }
+loadPlayerSprites('human');
 
 // Pré-carga do áudio já na abertura: busca e decodifica todos os
 // WAVs agora, para o primeiro gesto não pagar a carga inteira —
@@ -132,6 +156,7 @@ audio.initAccessibility();
 let screen = 'title';
 const SCREEN_FOCUS = {
   title: menuNewButton,
+  creation: creationNameInput, // a criação abre no campo do nome, como no antigo
   options: musicVolumeInput,
   credits: creditsBackButton,
   exit: exitBackButton,
@@ -148,15 +173,104 @@ function showScreen(name) {
 // O tique de navegação: foco que muda dentro de um menu se ouve.
 // Antes do desbloqueio do áudio, o playUi cala sozinho (sem
 // contexto, sem som) — o gesto que destrava já é navegação.
-for (const key of ['title', 'options', 'credits', 'exit']) {
+for (const key of ['title', 'creation', 'options', 'credits', 'exit']) {
   const el = screenEls[key];
   if (el && el.addEventListener) el.addEventListener('focusin', () => audio.uiTick());
 }
 
+// ---- Criação de personagem: o Novo jogo passa por aqui ----
+// Porte da criação do jogo antigo, nos mesmos campos e padrões:
+// nome (obrigatório), gênero (feminino/masculino) e o avatar entre
+// os quatro. A FICHA (character.js) vive só na sessão — persistir
+// é a fatia do save/load. Abrir a criação REINICIA o formulário
+// nos padrões (nome vazio, feminino, raposa), como no antigo; o
+// Voltar não grava nada nem começa nada. Confirmar grava a ficha,
+// carrega o conjunto de sprites do avatar escolhido e entra no
+// jogo pela entrada única (startNewGame, logo abaixo).
+// O gênero mora SÓ na ficha: os sprites têm UMA versão por avatar
+// e a tela não promete versão por gênero em texto nenhum.
+// E a ficha NÃO entra no status (H): decisão do designer — quanto
+// mais verbosidade no status, menos chance de a informação ser
+// usada a tempo. O H segue exatamente como era.
+const character = createCharacter();
+let creationAvatar = DEFAULT_AVATAR;
+const creationAvatarButtons = {};
+function renderCreationAvatars() {
+  if (!creationAvatarsEl) return;
+  creationAvatarsEl.replaceChildren();
+  for (const info of AVATARS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'avatar-option';
+    button.dataset.avatar = info.id;
+    const selected = creationAvatar === info.id;
+    button.setAttribute('aria-pressed', String(selected));
+    button.setAttribute(
+      'aria-label',
+      `${info.name}. ${info.description}${selected ? '. Selecionado' : ''}`
+    );
+    const img = document.createElement('img');
+    img.src = spritePath(info.id, 's');
+    img.alt = '';
+    button.append(img);
+    const name = document.createElement('strong');
+    name.textContent = info.name;
+    button.append(name);
+    const desc = document.createElement('span');
+    desc.textContent = info.description;
+    button.append(desc);
+    button.addEventListener('click', () => {
+      creationAvatar = info.id;
+      renderCreationAvatars();
+      const again = creationAvatarButtons[info.id];
+      if (again && again.focus) again.focus();
+    });
+    creationAvatarButtons[info.id] = button;
+    creationAvatarsEl.append(button);
+  }
+  const info = avatarInfo(creationAvatar);
+  if (creationAvatarDesc) {
+    creationAvatarDesc.textContent = `${info.name}. ${info.description}`;
+  }
+}
+function openCreation() {
+  audio.uiConfirm();
+  creationAvatar = DEFAULT_AVATAR;
+  if (creationNameInput) creationNameInput.value = '';
+  if (creationNameError) creationNameError.hidden = true;
+  if (creationGenderFemale) creationGenderFemale.checked = DEFAULT_GENDER === 'female';
+  if (creationGenderMale) creationGenderMale.checked = DEFAULT_GENDER === 'male';
+  renderCreationAvatars();
+  showScreen('creation');
+}
+function submitCreation(event) {
+  if (event && event.preventDefault) event.preventDefault();
+  const name = creationNameInput ? creationNameInput.value.trim() : '';
+  if (!name) {
+    // Nome vazio NÃO avança: a mensagem é a do jogo antigo, no
+    // alerta da própria tela, e o foco volta ao campo.
+    if (creationNameError) creationNameError.hidden = false;
+    if (creationNameInput) creationNameInput.focus();
+    return;
+  }
+  if (creationNameError) creationNameError.hidden = true;
+  character.name = name;
+  character.gender =
+    creationGenderMale && creationGenderMale.checked ? 'male' : DEFAULT_GENDER;
+  character.avatar = creationAvatar;
+  loadPlayerSprites(character.avatar);
+  startNewGame();
+}
+if (creationForm) creationForm.addEventListener('submit', submitCreation);
+if (creationBackButton) {
+  creationBackButton.addEventListener('click', () => {
+    audio.uiConfirm();
+    showScreen('title');
+  });
+}
+
 // ---- Novo jogo: A entrada única do jogo ----
-// A CRIAÇÃO DE PERSONAGEM (próxima fatia da fila de portes)
-// entra AQUI, entre o menu e o mapa 1: menu → criação →
-// startNewGame segue para a fase. Por enquanto, vai direto:
+// Quem chama é a CRIAÇÃO confirmada (menu → criação → jogo):
 // troca a música para o tema das fases (corte seco na fronteira)
 // e carrega o mapa 1 exatamente como ele sempre nasceu.
 function startNewGame() {
@@ -236,7 +350,7 @@ async function quitGame() {
 // A fiação do menu. O Carregar NÃO ganha handler nenhum: o botão
 // nasce DESLIGADO no HTML (o save em tempo real é um item
 // posterior da fila) e é impossível de ativar — sem fingir carga.
-if (menuNewButton) menuNewButton.addEventListener('click', startNewGame);
+if (menuNewButton) menuNewButton.addEventListener('click', openCreation);
 if (menuOptionsButton) menuOptionsButton.addEventListener('click', openOptions);
 if (menuCreditsButton) {
   menuCreditsButton.addEventListener('click', () => {
@@ -1380,10 +1494,11 @@ function render() {
     ctx2d.stroke();
   }
 
-  // Jogador: o sprite do Buscador (humano) na direção do olhar — um
-  // dos 8 PNGs de public/sprites/, centrado na posição e desenhado
-  // com 1,4u de largura (o corpo de colisão tem 0,7u: o desenho é
-  // maior que o corpo, pra ler como personagem no mapa inteiro). Se a imagem
+  // Jogador: o sprite do Buscador (o avatar da criação) na direção
+  // do olhar — um dos 8 PNGs de public/sprites/, centrado na
+  // posição e desenhado com 1,4u de largura (o corpo de colisão
+  // tem 0,7u: o desenho é maior que o corpo, pra ler como
+  // personagem no mapa inteiro). Se a imagem
   // da direção ainda não carregou, o círculo com a linha do olhar
   // (o desenho de antes da fatia) segura o lugar.
   const spriteImg = playerSprites[facingDirName(player.facing)];
@@ -2044,6 +2159,10 @@ export const testHooks = {
   // canal de música tem escolhida a cada fronteira.
   getScreen: () => screen,
   startNewGame,
+  // Criação de personagem: a suíte confere a ficha gravada pela
+  // confirmação (e que o Voltar e o nome vazio NÃO a gravam).
+  getCharacter: () => ({ ...character }),
+  openCreation,
   getMusicTrack: () => audio.getMusicTrack(),
   // Volumes (porte do jogo antigo): a suíte confere os padrões, a
   // aplicação nos ganhos e a persistência pela MESMA API que a
