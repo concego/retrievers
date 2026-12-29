@@ -1382,13 +1382,13 @@ function render() {
 
   // Jogador: o sprite do Buscador (humano) na direção do olhar — um
   // dos 8 PNGs de public/sprites/, centrado na posição e desenhado
-  // com 1,0u de largura (o corpo de colisão tem 0,7u: o desenho é um
-  // pouco maior que o corpo, pra ler como personagem). Se a imagem
+  // com 1,4u de largura (o corpo de colisão tem 0,7u: o desenho é
+  // maior que o corpo, pra ler como personagem no mapa inteiro). Se a imagem
   // da direção ainda não carregou, o círculo com a linha do olhar
   // (o desenho de antes da fatia) segura o lugar.
   const spriteImg = playerSprites[facingDirName(player.facing)];
   if (spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0) {
-    const spriteSize = 1.0 * SCALE;
+    const spriteSize = 1.4 * SCALE;
     ctx2d.drawImage(
       spriteImg,
       player.x * SCALE - spriteSize / 2,
