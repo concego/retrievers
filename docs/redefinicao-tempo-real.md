@@ -1228,3 +1228,64 @@ Anderson ("Identificar não faz isso, mas a placa de runas faz").
     nele — ponto específico, conteúdo revelado.
   - Identificar exatamente qual é a armadilha segue sendo upgrade
     futuro da placa (ver a regra acima).
+
+## Sprites dos avatares — a Forge como fábrica de imagem (implementado em 29/12/2026)
+
+O Buscador saiu do círculo: os quatro avatares ganharam sprite de
+verdade, desenhado como ativo do jogo e produzido pela Retro Forge
+como fábrica offline (o jogo segue na stack dele; a Forge entra
+como ferramenta, que nem o Genny pro som).
+
+- A REGRA (Anderson, 29/12/2026): do jogo antigo vêm só os
+  **CONCEITOS** dos personagens — identidade, paleta, os traços que
+  definem cada um. Os **MOLDES** de lá (os desenhos e caminhos do
+  `character-art.js`, o formato de retrato de frente) NÃO são
+  reusados: cada sprite é um desenho NOVO, em vista de cima, na
+  linguagem vetorial modular da Forge.
+- A BASE COMUM (a profissão): picareta na mão direita inclinada pra
+  frente — ela e o rosto são o indicador da frente —, mochila do
+  traje nas costas (o topo e as alças aparecem), cinto e botas
+  escuras.
+- OS QUATRO:
+  - HUMANO — pele morena, cabelo curto castanho-escuro sobre o topo
+    da cabeça, traje verde-azulado (#247e91), laranja (#f2a849) na
+    gola e na fivela.
+  - RAPOSA — pelo laranja (#d86d35), duas orelhas pontudas com o
+    interior creme (#ffd8a5), focinho curto creme apontando pra
+    frente (o indicador de direção mais forte dos quatro), cauda
+    atrás com a ponta creme, roupa verde-água (#39b9a0), acento
+    amarelo (#ffca4f).
+  - ANÃO — silhueta de ombros MAIS LARGA que os outros, cabelo e
+    BARBA castanho-avermelhados (#5d3125) emoldurando o rosto, traje
+    ardósia (#526477) com PEITORAL claro, cinturão largo de fivela
+    dourada (#d89b52).
+  - CANÁRIO — penas amarelo vivo (#ffd24b), CRISTA de penugem no
+    topo, bico laranja curto na frente, corpo mais esguio, ASAS
+    DOBRADAS nas laterais em amarelo escuro (#9b7027), roupa verde
+    (#488e83), acento laranja (#f08b45).
+- DIREÇÕES: cada receita base olha para o SUL; as 8 direções são
+  rotações VETORIAIS de 45° em 45° da base (nunca rotação do raster),
+  rasterizadas a 256×256. A frente do desenho segue o `facing` da
+  simulação (a última direção de movimento) — é a decisão de
+  20/12/2026: o DESENHO pode indicar direção e ajuda quem enxerga;
+  a lei do "nada relativo ao olhar" é do som e da informação.
+- TAMANHO: o sprite é desenhado centrado na posição do jogador com
+  1,0u de largura; o corpo de colisão continua 0,7u — o desenho é
+  um pouco maior que o corpo, pra ler como personagem.
+- ONDE MORA: receitas em `prototype/art/<avatar>.svg` (+ o gerador
+  `prototype/art/gerar-sprites.py` e o `README.md` da pasta); PNGs
+  em `prototype/public/sprites/<avatar>-<direcao>.png` (32 arquivos;
+  direções `n, ne, e, se, s, sw, w, nw`); a ponte é
+  `prototype/src/realtime/sprites.js` (`facingDirName` traduz o
+  vetor pro nome da direção; `spritePath`, o caminho do arquivo).
+- A RASTERIZAÇÃO é a rota da Forge: `retroforge.imagens.png_bytes`
+  (resvg se houver, senão librsvg — nesta máquina, librsvg), a mesma
+  função que o `gerar-sprites-palco` usa. O comando da Forge em si
+  só opera dentro dos projetos dela; aqui ela entra como biblioteca
+  e os ativos moram no repo do Retrievers.
+- LIGADO NO JOGO: só o conjunto do **humano** (`mine.js` pré-carrega
+  as 8 direções no boot, no espírito do preload dos sons; enquanto
+  uma imagem não chega, o círculo com a linha do olhar segura o
+  lugar). Raposa, anão e canário estão entregues como arquivos e
+  entram quando a criação de personagem os oferecer. Nenhuma
+  mudança de jogabilidade ou de som nesta fatia.
