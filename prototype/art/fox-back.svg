@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- Buscadora RAPOSA — vista de COSTAS (norte) do conjunto de vistas.
+       Sem rosto: orelhas por trás, a mochila inteira e a CAUDA em
+       pluma com a ponta creme, protagonista atrás. Picareta na mão
+       direita — de costas, do lado DIREITO de quem vê. -->
+  <defs>
+    <radialGradient id="gSombra" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.30"/>
+      <stop offset="0.7" stop-color="#000000" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gPelo" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#eda05e"/><stop offset="0.55" stop-color="#d86d35"/><stop offset="1" stop-color="#b8551f"/>
+    </linearGradient>
+    <linearGradient id="gRoupa" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#4cc3ab"/><stop offset="0.55" stop-color="#39b9a0"/><stop offset="1" stop-color="#24755f"/>
+    </linearGradient>
+    <linearGradient id="gMochila" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#2c8271"/><stop offset="1" stop-color="#1b5747"/>
+    </linearGradient>
+    <linearGradient id="gMetal" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f2f6fa"/><stop offset="0.55" stop-color="#c3cedb"/><stop offset="1" stop-color="#8d99a9"/>
+    </linearGradient>
+    <linearGradient id="gMadeira" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#a06a3c"/><stop offset="1" stop-color="#5f3d22"/>
+    </linearGradient>
+    <linearGradient id="gBota" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#6b4a30"/><stop offset="1" stop-color="#33241a"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="120" cy="128" r="80" fill="url(#gSombra)"/>
+
+  <!-- CAUDA em pluma atrás: nasce na cintura, INFLA pra fora do
+       lado esquerdo do corpo (além da silhueta da mochila) e desce
+       até embaixo, com a ponta CREME na extremidade — o marcador
+       dela nesta vista, impossível de perder. -->
+  <path d="M122,144 C86,140 52,158 44,188 C38,208 48,224 68,227 C90,230 108,212 116,184 C120,168 122,154 122,144 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M44,188 C38,208 48,224 68,227 C80,229 90,224 97,215 C82,218 66,211 57,199 C52,192 48,188 44,188 Z" fill="#ffd8a5"/>
+  <!-- E uma nesga da pluma espiando embaixo da mochila, no centro -->
+  <path d="M104,168 C100,186 102,202 110,214 C118,202 120,186 116,168 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Pernas e botas, nas laterais da cauda -->
+  <path d="M84,178 L100,178 L100,200 L84,200 Z" fill="#3c3a44"/>
+  <path d="M140,178 L156,178 L156,200 L140,200 Z" fill="#3c3a44"/>
+  <ellipse cx="92" cy="203" rx="12" ry="7.5" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+  <ellipse cx="148" cy="203" rx="12" ry="7.5" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Torso por trás -->
+  <path d="M76,116 C76,106 86,100 98,98 L142,98 C154,100 164,106 164,116 L168,176 C168,187 160,192 150,192 L90,192 C80,192 72,187 72,176 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- Braços -->
+  <path d="M78,112 C64,122 56,138 54,156 L70,162 C74,146 78,132 84,122 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M162,112 C176,122 184,138 186,156 L170,162 C166,146 162,132 156,122 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- MOCHILA inteira: rolo, corpo, costura e bolso -->
+  <rect x="88" y="80" width="64" height="17" rx="8" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <rect x="68" y="92" width="104" height="88" rx="16" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M68,122 L172,122" stroke="#123c31" stroke-width="3" fill="none" opacity="0.6"/>
+  <rect x="94" y="138" width="52" height="27" rx="8" fill="#1b5747" stroke="#123c31" stroke-width="2.5" opacity="0.85"/>
+  <path d="M92,94 L104,94 C102,102 101,106 100,110 L90,110 C90,104 91,99 92,94 Z" fill="#1b5747"/>
+  <path d="M136,94 L148,94 C149,99 150,104 150,110 L140,110 C139,106 138,102 136,94 Z" fill="#1b5747"/>
+
+  <!-- Picareta na mão direita — de costas, do lado DIREITO de quem vê -->
+  <path d="M180,156 L206,196" stroke="#4c3a2b" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M180,156 L206,196" stroke="url(#gMadeira)" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M188,182 Q210,190 224,208 Q210,199 188,182 Z" fill="url(#gMetal)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="206" cy="196" r="5" fill="#5a6472" stroke="#2b2630" stroke-width="2"/>
+  <!-- Patas (a direita segura o cabo) -->
+  <circle cx="60" cy="162" r="9.5" fill="url(#gPelo)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="180" cy="162" r="9.5" fill="url(#gPelo)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Cabeça POR TRÁS: pelo cobre tudo; orelhas pontudas vistas de
+       costas (pelo por fora, fio mais escuro por dentro). -->
+  <path d="M88,52 C82,36 78,20 76,6 C88,12 100,20 110,30 C102,36 94,44 88,52 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M89,42 C86,32 84,24 83,17 C90,21 97,26 102,31 C97,35 93,38 89,42 Z" fill="#b8551f" opacity="0.75"/>
+  <path d="M152,52 C158,36 162,20 164,6 C152,12 140,20 130,30 C138,36 146,44 152,52 Z" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M151,42 C154,32 156,24 157,17 C150,21 143,26 138,31 C143,35 147,38 151,42 Z" fill="#b8551f" opacity="0.75"/>
+  <ellipse cx="120" cy="78" rx="39" ry="40" fill="url(#gPelo)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M96,96 C106,104 134,104 144,96" stroke="#b8551f" stroke-width="2.4" fill="none" opacity="0.7" stroke-linecap="round"/>
+</svg>

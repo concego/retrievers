@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- Buscador ANÃO — vista de COSTAS (norte) do conjunto de vistas.
+       O mais largo dos quatro também por trás: massa de cabelo
+       castanho-avermelhado (a barba NÃO aparece — no máximo as
+       pontinhas nas laterais da cabeça), mochila larga, traje
+       ardósia. Picareta na mão direita, lado DIREITO de quem vê. -->
+  <defs>
+    <radialGradient id="gSombra" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.30"/>
+      <stop offset="0.7" stop-color="#000000" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gPele" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#eac2a2"/><stop offset="0.55" stop-color="#bd8060"/><stop offset="1" stop-color="#9c6647"/>
+    </linearGradient>
+    <linearGradient id="gBarba" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#7d4a2f"/><stop offset="1" stop-color="#5d3125"/>
+    </linearGradient>
+    <linearGradient id="gRoupa" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#68798c"/><stop offset="0.55" stop-color="#526477"/><stop offset="1" stop-color="#37434f"/>
+    </linearGradient>
+    <linearGradient id="gMochila" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#46586a"/><stop offset="1" stop-color="#2c3844"/>
+    </linearGradient>
+    <linearGradient id="gMetal" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f2f6fa"/><stop offset="0.55" stop-color="#c3cedb"/><stop offset="1" stop-color="#8d99a9"/>
+    </linearGradient>
+    <linearGradient id="gMadeira" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#a06a3c"/><stop offset="1" stop-color="#5f3d22"/>
+    </linearGradient>
+    <linearGradient id="gBota" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#6b4a30"/><stop offset="1" stop-color="#33241a"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="120" cy="128" r="84" fill="url(#gSombra)"/>
+
+  <!-- Pernas e botas, plantadas mais abertas -->
+  <path d="M88,178 L110,178 L110,202 L88,202 Z" fill="#33363e"/>
+  <path d="M130,178 L152,178 L152,202 L130,202 Z" fill="#33363e"/>
+  <ellipse cx="99" cy="205" rx="14" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+  <ellipse cx="141" cy="205" rx="14" ry="8" fill="url(#gBota)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Torso LARGO por trás -->
+  <path d="M60,116 C60,105 72,98 86,96 L154,96 C168,98 180,105 180,116 L184,176 C184,188 174,193 162,193 L78,193 C66,193 56,188 56,176 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- Braços curtos e grossos -->
+  <path d="M64,110 C50,120 42,136 40,154 L56,160 C60,144 64,130 70,120 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M176,110 C190,120 198,136 200,154 L184,160 C180,144 176,130 170,120 Z" fill="url(#gRoupa)" stroke="#2b2630" stroke-width="3"/>
+
+  <!-- MOCHILA larga: rolo, corpo, costura e bolso -->
+  <rect x="84" y="78" width="72" height="18" rx="9" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <rect x="60" y="90" width="120" height="90" rx="16" fill="url(#gMochila)" stroke="#2b2630" stroke-width="3"/>
+  <path d="M60,122 L180,122" stroke="#1a232c" stroke-width="3" fill="none" opacity="0.6"/>
+  <rect x="90" y="138" width="60" height="28" rx="8" fill="#2c3844" stroke="#1a232c" stroke-width="2.5" opacity="0.85"/>
+  <path d="M90,92 L103,92 C101,100 100,105 99,109 L88,109 C88,103 89,97 90,92 Z" fill="#2c3844"/>
+  <path d="M137,92 L150,92 C151,97 152,103 152,109 L141,109 C140,105 139,100 137,92 Z" fill="#2c3844"/>
+  <!-- Cinturão largo aparecendo embaixo da mochila -->
+  <path d="M58,180 L182,180 L182,193 L58,193 Z" fill="#4a3220"/>
+
+  <!-- Picareta na mão direita — de costas, do lado DIREITO de quem vê -->
+  <path d="M194,154 L216,192" stroke="#4c3a2b" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M194,154 L216,192" stroke="url(#gMadeira)" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M198,178 Q218,184 230,202 Q218,194 198,178 Z" fill="url(#gMetal)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="216" cy="192" r="5" fill="#5a6472" stroke="#2b2630" stroke-width="2"/>
+  <!-- Mãos (a direita segura o cabo) -->
+  <circle cx="46" cy="160" r="10" fill="url(#gPele)" stroke="#2b2630" stroke-width="2.5"/>
+  <circle cx="194" cy="160" r="10" fill="url(#gPele)" stroke="#2b2630" stroke-width="2.5"/>
+
+  <!-- Cabeça POR TRÁS: a massa de cabelo cobre tudo; nas laterais de
+       baixo, as PONTINHAS da barba espiando. -->
+  <rect x="108" y="92" width="24" height="16" fill="#9c6647"/>
+  <circle cx="76" cy="78" r="6.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2"/>
+  <circle cx="164" cy="78" r="6.5" fill="url(#gPele)" stroke="#2b2630" stroke-width="2"/>
+  <ellipse cx="120" cy="72" rx="42" ry="42" fill="url(#gBarba)" stroke="#2b2630" stroke-width="3"/>
+  <ellipse cx="82" cy="104" rx="9" ry="13" fill="url(#gBarba)" stroke="#2b2630" stroke-width="2.5"/>
+  <ellipse cx="158" cy="104" rx="9" ry="13" fill="url(#gBarba)" stroke="#2b2630" stroke-width="2.5"/>
+  <path d="M92,48 C102,40 138,40 148,48 M94,92 C106,100 134,100 146,92" stroke="#4a2718" stroke-width="2.4" fill="none" opacity="0.7" stroke-linecap="round"/>
+</svg>
