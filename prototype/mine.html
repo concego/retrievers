@@ -47,6 +47,30 @@
   .slider-row label { flex: 0 0 190px; }
   .slider-row input { flex: 1; }
   .check-row input { width: 1.25rem; height: 1.25rem; }
+  /* Criação de personagem: blocos simples (nome, gênero, avatar),
+     controles nativos com rótulo, como nas opções. */
+  .creation-block { margin: 1.25rem 0; }
+  .creation-block > label { display: block; margin-bottom: 0.4rem; font-weight: bold; }
+  #creation-name {
+    font-size: 1rem; padding: 0.45rem 0.6rem; width: 100%; max-width: 420px;
+    box-sizing: border-box; background: #1b1b1b; color: #eee;
+    border: 1px solid #555; border-radius: 4px;
+  }
+  .creation-error { color: #ff9d7a; margin: 0.4rem 0 0; }
+  fieldset.creation-block { border: 1px solid #555; border-radius: 6px; padding: 0.75rem 1rem; max-width: 420px; }
+  fieldset.creation-block legend { color: #ffd54f; padding: 0 0.3rem; }
+  .radio-row { display: flex; align-items: center; gap: 0.6rem; margin: 0.35rem 0; }
+  .radio-row input { width: 1.15rem; height: 1.15rem; }
+  .creation-block h2 { font-size: 1.1rem; margin: 0 0 0.6rem; color: #ffd54f; }
+  /* Os avatares: botões de verdade com o sprite novo de cada um
+     (a direção sul), o nome e a descrição — o marcado carrega
+     aria-pressed e um contorno próprio. */
+  .avatar-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem; max-width: 640px; }
+  .avatar-option { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 0.7rem 0.5rem; text-align: center; }
+  .avatar-option img { width: 84px; height: 84px; }
+  .avatar-option[aria-pressed="true"] { outline: 3px solid #b39b6d; outline-offset: 2px; }
+  .avatar-description { min-height: 1.4em; }
+  .button-row { display: flex; gap: 0.6rem; margin-top: 1rem; }
 </style>
 </head>
 <body>
@@ -67,6 +91,48 @@
         <button id="menu-credits" type="button">Créditos</button>
         <button id="menu-quit" type="button">Sair</button>
       </nav>
+    </section>
+  </div>
+
+  <!-- CRIAÇÃO DE PERSONAGEM: o Novo jogo passa por aqui (porte do
+       jogo antigo, mesmos campos e padrões). Nome OBRIGATÓRIO (a
+       validação é do jogo, com a mensagem dele — sem o balão do
+       navegador), gênero em rádios nativos e os 4 avatares em
+       botões com o sprite NOVO de cada um (a direção sul). O
+       gênero mora só na ficha: os sprites têm UMA versão por
+       avatar, e a tela NÃO promete versão por gênero. -->
+  <div id="screen-creation" class="screen" hidden>
+    <section aria-labelledby="creation-title">
+      <h1 id="creation-title">Criar personagem</h1>
+      <p class="muted">Escolha um nome, um gênero e um avatar para começar sua aventura.</p>
+      <form id="creation-form">
+        <div class="creation-block">
+          <label for="creation-name">Nome do personagem</label>
+          <input id="creation-name" name="characterName" type="text" maxlength="24" autocomplete="off" placeholder="Digite um nome">
+          <p id="creation-name-error" class="creation-error" role="alert" hidden>Digite um nome para continuar.</p>
+        </div>
+        <fieldset class="creation-block">
+          <legend>Gênero do personagem</legend>
+          <div class="radio-row">
+            <input id="creation-gender-female" type="radio" name="creation-gender" value="female" checked>
+            <label for="creation-gender-female">Feminino</label>
+          </div>
+          <div class="radio-row">
+            <input id="creation-gender-male" type="radio" name="creation-gender" value="male">
+            <label for="creation-gender-male">Masculino</label>
+          </div>
+        </fieldset>
+        <div class="creation-block">
+          <h2>Escolha seu avatar</h2>
+          <p class="muted">Selecione um avatar para ler a descrição completa.</p>
+          <div id="creation-avatars" class="avatar-options" role="group" aria-label="Avatares disponíveis"></div>
+          <p id="creation-avatar-description" class="avatar-description" aria-live="polite"></p>
+        </div>
+        <div class="button-row">
+          <button id="creation-back" type="button">Voltar</button>
+          <button id="creation-submit" type="submit">Começar aventura</button>
+        </div>
+      </form>
     </section>
   </div>
 
