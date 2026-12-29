@@ -106,7 +106,13 @@ let firstBreakDone = false;
 // vez só estava errado). doorInReach é o estado "está dentro
 // agora"; o rearme é sair além de OBJECT_REACH + 0.3 (histerese).
 let doorInReach = false;
-const input = createInput(window);
+// O portão da entrada: o teclado do jogo só captura na tela de
+// jogo; nos menus (título, criação, opções, créditos), as teclas
+// são dos controles — ver isFormTarget/isEnabled em input.js e o
+// bug do campo do nome (29/12/2026). A seta consulta `screen`,
+// declarada logo abaixo: ela só roda quando uma tecla chega, com
+// o módulo já inteiro de pé.
+const input = createInput(window, { isEnabled: () => screen === 'game' });
 const audio = createAudio();
 
 // Os sprites do Buscador (fatia dos avatares): o conjunto do HUMANO
