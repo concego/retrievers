@@ -1270,8 +1270,10 @@ como ferramenta, que nem o Genny pro som).
   20/12/2026: o DESENHO pode indicar direção e ajuda quem enxerga;
   a lei do "nada relativo ao olhar" é do som e da informação.
 - TAMANHO: o sprite é desenhado centrado na posição do jogador com
-  1,0u de largura; o corpo de colisão continua 0,7u — o desenho é
-  um pouco maior que o corpo, pra ler como personagem.
+  1,4u de largura; o corpo de colisão continua 0,7u — o desenho é
+  maior que o corpo, pra ler como personagem no mapa inteiro
+  (era 1,0u na entrega da fatia; ampliado pra 1,4u por decisão do
+  Anderson após o print do playtest — ver devlog de 29/12/2026).
 - ONDE MORA: receitas em `prototype/art/<avatar>.svg` (+ o gerador
   `prototype/art/gerar-sprites.py` e o `README.md` da pasta); PNGs
   em `prototype/public/sprites/<avatar>-<direcao>.png` (32 arquivos;
