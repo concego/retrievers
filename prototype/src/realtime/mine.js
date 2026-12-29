@@ -27,6 +27,7 @@ import {
 } from './mine-sim.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
+import { SPRITE_DIRS, facingDirName, spritePath } from './sprites.js';
 
 const SIM_DT = 1 / 60; // passo fixo da simulação (segundos)
 const MAX_FRAME = 0.1; // trava picos de tempo entre quadros
@@ -87,6 +88,19 @@ let firstBreakDone = false;
 let doorInReach = false;
 const input = createInput(window);
 const audio = createAudio();
+
+// Os sprites do Buscador (fatia dos avatares): o conjunto do HUMANO
+// é pré-carregado já na abertura, no mesmo espírito do preload dos
+// sons — enquanto a imagem de uma direção não chega, o desenho cai
+// no círculo de sempre. Os outros três conjuntos (raposa, anão,
+// canário) já existem como arquivos em public/sprites/ e entram
+// quando a criação de personagem os oferecer.
+const playerSprites = {};
+for (const dir of SPRITE_DIRS) {
+  const img = new Image();
+  img.src = spritePath('human', dir);
+  playerSprites[dir] = img;
+}
 
 // Pré-carga do áudio já na abertura: busca e decodifica todos os
 // WAVs agora, para o primeiro gesto não pagar a carga inteira —
@@ -1366,20 +1380,37 @@ function render() {
     ctx2d.stroke();
   }
 
-  // Jogador + direção do olhar
-  ctx2d.fillStyle = '#2196f3';
-  ctx2d.beginPath();
-  ctx2d.arc(player.x * SCALE, player.y * SCALE, PLAYER_RADIUS * SCALE, 0, Math.PI * 2);
-  ctx2d.fill();
-  ctx2d.strokeStyle = '#fff';
-  ctx2d.lineWidth = 3;
-  ctx2d.beginPath();
-  ctx2d.moveTo(player.x * SCALE, player.y * SCALE);
-  ctx2d.lineTo(
-    (player.x + player.facing.x * 0.9) * SCALE,
-    (player.y + player.facing.y * 0.9) * SCALE
-  );
-  ctx2d.stroke();
+  // Jogador: o sprite do Buscador (humano) na direção do olhar — um
+  // dos 8 PNGs de public/sprites/, centrado na posição e desenhado
+  // com 1,0u de largura (o corpo de colisão tem 0,7u: o desenho é um
+  // pouco maior que o corpo, pra ler como personagem). Se a imagem
+  // da direção ainda não carregou, o círculo com a linha do olhar
+  // (o desenho de antes da fatia) segura o lugar.
+  const spriteImg = playerSprites[facingDirName(player.facing)];
+  if (spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0) {
+    const spriteSize = 1.0 * SCALE;
+    ctx2d.drawImage(
+      spriteImg,
+      player.x * SCALE - spriteSize / 2,
+      player.y * SCALE - spriteSize / 2,
+      spriteSize,
+      spriteSize
+    );
+  } else {
+    ctx2d.fillStyle = '#2196f3';
+    ctx2d.beginPath();
+    ctx2d.arc(player.x * SCALE, player.y * SCALE, PLAYER_RADIUS * SCALE, 0, Math.PI * 2);
+    ctx2d.fill();
+    ctx2d.strokeStyle = '#fff';
+    ctx2d.lineWidth = 3;
+    ctx2d.beginPath();
+    ctx2d.moveTo(player.x * SCALE, player.y * SCALE);
+    ctx2d.lineTo(
+      (player.x + player.facing.x * 0.9) * SCALE,
+      (player.y + player.facing.y * 0.9) * SCALE
+    );
+    ctx2d.stroke();
+  }
 
   // ---- O painel do MINIGAME de desenterrar ----
   // Com o minigame aberto, o mundo escurece e o sítio vira um
